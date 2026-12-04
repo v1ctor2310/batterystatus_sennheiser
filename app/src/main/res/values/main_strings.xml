@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_title">Sen battery</string>
+    <string name="pin_widget">Thêm widget</string>
+    <string name="battery_levels">Mức pin</string>
+    <string name="choose_device">Chọn tai nghe</string>
+    <string name="refresh">Đọc lại pin</string>
+    <string name="threshold">Ngưỡng cảnh báo</string>
+    <string name="threshold_description">Báo khi pin một trong hai tai hoặc hộp sạc xuống dưới mức này.</string>
+    <string name="threshold_a11y">Ngưỡng cảnh báo pin, phần trăm</string>
+    <string name="monitor">Theo dõi nền</string>
+    <string name="monitor_description">Đọc pin định kỳ và cảnh báo khi bạn rời ứng dụng.</string>
+    <string name="enable_alerts">Bật thông báo cảnh báo</string>
+    <string name="last_read_at">Lần đọc: %1$s</string>
+</resources>

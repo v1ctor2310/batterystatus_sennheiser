@@ -139,13 +139,19 @@ public final class MonitorService extends Service {
             alerted |= decision.newLowMask;
         } else if (decision.recoveredMask != old && decision.newLowMask == 0) {
             if (decision.lowMask == 0) manager.cancel(ALERT_ID);
-            else for (StatusBarNotification n : manager.getActiveNotifications()) {
-                if (n.getId() == ALERT_ID) postAlert(manager, decision.lowMask, left, right, box, threshold, true);
+            else {
+                for (StatusBarNotification n : manager.getActiveNotifications()) {
+                    if (n.getId() == ALERT_ID) {
+                        postAlert(manager, decision.lowMask, left, right, box, threshold, true);
+                    }
+                }
             }
         }
         SharedPreferences.Editor edit = p.edit().putInt("left", left).putInt("right", right)
                 .putInt("case", box).putString("status", status).putInt("alerted", alerted);
-        if (left >= 0 || right >= 0 || box >= 0) edit.putLong("time", System.currentTimeMillis());
+        if (left >= 0 || right >= 0 || box >= 0) {
+            edit.putLong("time", System.currentTimeMillis());
+        }
         edit.apply();
         BatteryWidget.updateAll(this);
     }

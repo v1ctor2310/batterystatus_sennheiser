@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/screen" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:fitsSystemWindows="true" android:fillViewport="true" android:background="#000000">
+    android:fitsSystemWindows="true" android:fillViewport="true">
     <LinearLayout android:orientation="vertical" android:layout_width="match_parent"
-        android:layout_height="wrap_content" android:paddingLeft="22dp" android:paddingRight="22dp"
+        android:layout_height="wrap_content" android:paddingStart="22dp" android:paddingEnd="22dp"
         android:paddingTop="12dp" android:paddingBottom="32dp">
 
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -11,11 +11,11 @@
             <ImageView android:layout_width="28dp" android:layout_height="28dp"
                 android:src="@drawable/ic_notification" android:importantForAccessibility="no"/>
             <TextView style="@style/SenHeading" android:layout_width="0dp" android:layout_weight="1"
-                android:layout_marginLeft="10dp" android:text="Sen battery" android:textSize="19sp"/>
-            <Button style="@style/SenButton" android:id="@+id/pin_widget" android:text="Thêm widget"/>
+                android:layout_marginStart="10dp" android:text="@string/app_title" android:textSize="19sp"/>
+            <Button style="@style/SenButton" android:id="@+id/pin_widget" android:text="@string/pin_widget"/>
         </LinearLayout>
         <View style="@style/SenDivider" android:layout_marginTop="16dp"/>
-        <TextView style="@style/SenHeading" android:layout_marginTop="24dp" android:text="Mức pin" android:textSize="40sp"/>
+        <TextView style="@style/SenHeading" android:layout_marginTop="24dp" android:text="@string/battery_levels" android:textSize="40sp"/>
         <TextView style="@style/SenText" android:id="@+id/device_name" android:layout_marginTop="6dp" />
         <LinearLayout android:id="@+id/battery_cells" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:layout_marginTop="22dp" android:layout_marginBottom="20dp"
@@ -27,29 +27,29 @@
             android:layout_marginTop="16dp" android:orientation="horizontal" android:baselineAligned="false">
             <Button android:id="@+id/choose_device" style="@style/SenButton" android:layout_width="0dp"
                 android:layout_weight="1" android:textColor="#000000" android:background="@drawable/sen_primary_button"
-                android:text="Chọn tai nghe"/>
+                android:text="@string/choose_device"/>
             <Button android:id="@+id/refresh" style="@style/SenButton" android:layout_width="0dp"
-                android:layout_weight="1" android:layout_marginLeft="10dp" android:text="Đọc lại pin"/>
+                android:layout_weight="1" android:layout_marginStart="10dp" android:text="@string/refresh"/>
         </LinearLayout>
 
         <View style="@style/SenDivider" android:layout_marginTop="24dp"/>
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:gravity="center_vertical" android:orientation="horizontal" android:layout_marginTop="20dp">
-            <TextView style="@style/SenHeading" android:layout_width="0dp" android:layout_weight="1" android:text="Ngưỡng cảnh báo"/>
+            <TextView style="@style/SenHeading" android:layout_width="0dp" android:layout_weight="1" android:text="@string/threshold"/>
             <TextView style="@style/SenHeading" android:id="@+id/threshold_value" android:fontFamily="sans-serif"/>
         </LinearLayout>
         <TextView style="@style/SenText" android:layout_marginTop="8dp" android:layout_width="match_parent"
-            android:text="Báo khi pin một trong hai tai hoặc hộp sạc xuống dưới mức này."/>
+            android:text="@string/threshold_description"/>
         <SeekBar android:id="@+id/threshold_slider" android:layout_width="match_parent" android:layout_height="48dp"
-            android:contentDescription="Ngưỡng cảnh báo pin, phần trăm" android:min="1" android:max="100"
+            android:contentDescription="@string/threshold_a11y" android:min="1" android:max="100"
             android:progress="30" android:thumbTint="#FFFFFF" android:progressTint="#FFFFFF"/>
 
         <Switch android:id="@+id/monitor_switch" style="@style/SenHeading"
             android:layout_width="match_parent" android:minHeight="48dp" android:switchPadding="12dp"
-            android:text="Theo dõi nền" />
+            android:text="@string/monitor" />
         <TextView style="@style/SenText" android:layout_width="match_parent" android:layout_marginTop="2dp"
-            android:text="Đọc pin định kỳ và cảnh báo khi bạn rời ứng dụng."/>
+            android:text="@string/monitor_description"/>
         <Button android:id="@+id/alert_permissions" style="@style/SenButton"
-            android:layout_marginTop="12dp" android:text="Bật thông báo cảnh báo" />
+            android:layout_marginTop="12dp" android:text="@string/enable_alerts" />
     </LinearLayout>
 </ScrollView>

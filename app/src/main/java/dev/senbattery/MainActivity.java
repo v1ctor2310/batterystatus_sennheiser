@@ -16,6 +16,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -152,7 +153,7 @@ public final class MainActivity extends Activity implements SharedPreferences.On
             icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             column.addView(icon, new LinearLayout.LayoutParams(dp(40), dp(40)));
             TextView percent = cellText(32);
-            percent.setTypeface(android.graphics.Typeface.create("sans-serif-medium", 0));
+            percent.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
             percent.setMaxLines(1);
             percent.setAutoSizeTextTypeUniformWithConfiguration(16, 32, 1, TypedValue.COMPLEX_UNIT_SP);
             LinearLayout.LayoutParams valueSize = new LinearLayout.LayoutParams(-1, -2);
@@ -197,8 +198,8 @@ public final class MainActivity extends Activity implements SharedPreferences.On
         long time = data.getLong("time", 0);
         TextView date = findViewById(R.id.reading_time);
         date.setVisibility(selected && time > 0 ? View.VISIBLE : View.GONE);
-        if (time > 0) date.setText("Lần đọc: " + DateFormat.getDateTimeInstance(
-                DateFormat.SHORT, DateFormat.SHORT).format(new Date(time)));
+        if (time > 0) date.setText(getString(R.string.last_read_at, DateFormat.getDateTimeInstance(
+                DateFormat.SHORT, DateFormat.SHORT).format(new Date(time))));
         Button read = findViewById(R.id.refresh);
         read.setEnabled(selected);
         read.setAlpha(selected ? 1f : 0.55f);
@@ -271,7 +272,9 @@ public final class MainActivity extends Activity implements SharedPreferences.On
         }
     }
 
-    private void chooseDevice(boolean startMonitoringAfterChoice) {
+    private void chooseDevice(boolean startMonitoringAfterChoice) throws SecurityException {
+        if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)
+                != PackageManager.PERMISSION_GRANTED) throw new SecurityException();
         List<BluetoothDevice> bonded = new ArrayList<>(adapter().getBondedDevices());
         bonded.sort(Comparator.comparing(this::deviceLabel, String.CASE_INSENSITIVE_ORDER)
                 .thenComparing(BluetoothDevice::getAddress));
@@ -303,7 +306,12 @@ public final class MainActivity extends Activity implements SharedPreferences.On
     }
 
     private String deviceLabel(BluetoothDevice device) {
-        String name = device.getName();
+        String name;
+        try {
+            name = device.getName();
+        } catch (SecurityException e) {
+            name = null;
+        }
         return name == null || name.trim().isEmpty() ? "Thiết bị Bluetooth" : name;
     }
 
