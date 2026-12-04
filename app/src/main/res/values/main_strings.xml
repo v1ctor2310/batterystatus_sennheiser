@@ -1,20 +1,20 @@
 <resources>
     <string name="app_title">Sen battery</string>
-    <string name="pin_widget">Thêm widget</string>
-    <string name="minimize_app">Thu nhỏ ứng dụng</string>
-    <string name="battery_levels">Mức pin</string>
-    <string name="choose_device">Chọn tai nghe</string>
-    <string name="refresh">Đọc lại pin</string>
-    <string name="threshold">Ngưỡng cảnh báo</string>
-    <string name="threshold_description">Báo khi pin một trong hai tai hoặc hộp sạc xuống dưới mức này.</string>
-    <string name="threshold_a11y">Ngưỡng cảnh báo pin, phần trăm</string>
+    <string name="pin_widget">Widget</string>
+    <string name="minimize_app">Minimize</string>
+    <string name="battery_levels">Battery</string>
+    <string name="choose_device">Select</string>
+    <string name="refresh">Refresh</string>
+    <string name="threshold">Alert below</string>
+    <string name="threshold_description">Notify when any part drops below this level.</string>
+    <string name="threshold_a11y">Alert threshold percent</string>
     <string name="threshold_decrease">-</string>
     <string name="threshold_increase">+</string>
-    <string name="threshold_decrease_a11y">Giảm ngưỡng cảnh báo 1 phần trăm</string>
-    <string name="threshold_increase_a11y">Tăng ngưỡng cảnh báo 1 phần trăm</string>
-    <string name="monitor">Theo dõi nền</string>
-    <string name="monitor_description">Đọc pin định kỳ và cảnh báo khi bạn rời ứng dụng.</string>
-    <string name="enable_alerts">Bật thông báo cảnh báo</string>
-    <string name="fix_battery_restriction">Samsung đang hạn chế nền · Mở cài đặt pin</string>
-    <string name="last_read_at">Lần đọc: %1$s</string>
+    <string name="threshold_decrease_a11y">Decrease threshold by 1 percent</string>
+    <string name="threshold_increase_a11y">Increase threshold by 1 percent</string>
+    <string name="monitor">Background</string>
+    <string name="monitor_description">Check every 5 min while connected.</string>
+    <string name="enable_alerts">Enable alerts</string>
+    <string name="fix_battery_restriction">Unrestricted battery</string>
+    <string name="last_read_at">%1$s</string>
 </resources>

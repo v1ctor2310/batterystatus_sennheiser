@@ -21,7 +21,7 @@ final class BatteryReadings {
 
     static void createAlertChannel(NotificationManager manager) {
         if (manager == null) return;
-        manager.createNotificationChannel(new NotificationChannel(ALERTS, "Cảnh báo cần sạc",
+        manager.createNotificationChannel(new NotificationChannel(ALERTS, "Low battery",
                 NotificationManager.IMPORTANCE_HIGH));
     }
 
@@ -95,24 +95,19 @@ final class BatteryReadings {
             return false;
         }
         List<String> parts = new ArrayList<>();
-        if ((mask & BatteryPolicy.LEFT) != 0) parts.add("tai trái " + left + "%");
-        if ((mask & BatteryPolicy.RIGHT) != 0) parts.add("tai phải " + right + "%");
-        if ((mask & BatteryPolicy.CASE) != 0) parts.add("hộp " + box + "%");
+        if ((mask & BatteryPolicy.LEFT) != 0) parts.add("Left " + left + "%");
+        if ((mask & BatteryPolicy.RIGHT) != 0) parts.add("Right " + right + "%");
+        if ((mask & BatteryPolicy.CASE) != 0) parts.add("Case " + box + "%");
         if (parts.isEmpty()) return false;
-        String message = formatSummary(parts);
+        String message = String.join(" · ", parts);
         try {
             manager.notify(ALERT_ID, notification(context, ALERTS)
-                    .setContentTitle("Cần sạc · Pin dưới " + threshold + "%")
+                    .setContentTitle("Charge · Below " + threshold + "%")
                     .setContentText(message).setStyle(new Notification.BigTextStyle().bigText(message))
                     .setOnlyAlertOnce(silent).setAutoCancel(true).build());
             return true;
         } catch (SecurityException e) {
             return false;
         }
-    }
-
-    private static String formatSummary(List<String> parts) {
-        String joined = String.join(" · ", parts);
-        return Character.toUpperCase(joined.charAt(0)) + joined.substring(1);
     }
 }

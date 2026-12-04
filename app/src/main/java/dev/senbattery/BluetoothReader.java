@@ -47,7 +47,7 @@ public final class BluetoothReader {
     public static BluetoothReader read(Context context, BluetoothDevice device, Callback callback) {
         BluetoothReader reader = new BluetoothReader(callback);
         Context app = context.getApplicationContext();
-        reader.timeout = TIMER.schedule(() -> reader.fail("Tai nghe chưa phản hồi. Hãy mở hộp và thử lại."),
+        reader.timeout = TIMER.schedule(() -> reader.fail("No response"),
                 15, TimeUnit.SECONDS);
         new Thread(() -> reader.run(app, device), "Sen battery Bluetooth").start();
         return reader;
@@ -58,38 +58,38 @@ public final class BluetoothReader {
         try {
             if (Build.VERSION.SDK_INT >= 31 && context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)
                     != PackageManager.PERMISSION_GRANTED) {
-                fail("Cần quyền Thiết bị ở gần.");
+                fail("Permission needed");
                 return;
             }
             BluetoothManager manager = context.getSystemService(BluetoothManager.class);
             if (manager == null || manager.getAdapter() == null || !manager.getAdapter().isEnabled()) {
-                fail("Bluetooth đang tắt.");
+                fail("BT off");
                 return;
             }
             if (device == null || device.getBondState() != BluetoothDevice.BOND_BONDED) {
-                fail("Hãy ghép đôi và chọn Momentum TW3.");
+                fail("Not paired");
                 return;
             }
 
             BluetoothSocket connected = openConnectedSocket(device);
             try {
                 int[] levels = GaiaBattery.query(connected.getInputStream(), connected.getOutputStream());
-                String status = "Đã cập nhật";
+                String status = "Updated";
                 if (levels[0] < 0 && levels[1] < 0 && levels[2] < 0) {
-                    status = "Tai nghe chưa báo mức pin.";
+                    status = "No battery data";
                 } else if (levels[0] < 0 || levels[1] < 0 || levels[2] < 0) {
-                    status = "Một số bộ phận chưa báo pin.";
+                    status = "Partial data";
                 }
                 finish(true, levels[0], levels[1], levels[2], status);
             } finally {
                 closeAsync(connected);
             }
         } catch (SecurityException e) {
-            fail("Cần quyền Thiết bị ở gần.");
+            fail("Permission needed");
         } catch (ProtocolException e) {
-            fail("Tai nghe chưa cung cấp dữ liệu pin riêng hợp lệ.");
+            fail("Unsupported data");
         } catch (IOException | IllegalStateException e) {
-            fail("Không kết nối được. Hãy mở hộp hoặc đóng Smart Control.");
+            fail("Disconnected");
         }
     }
 
@@ -101,7 +101,6 @@ public final class BluetoothReader {
             synchronized (this) {
                 if (finished) throw firstError;
             }
-            // Some Samsung firmware / SDP states succeed via insecure RFCOMM on already-bonded earbuds.
             return connectOnce(device.createInsecureRfcommSocketToServiceRecord(SERVICE));
         }
     }

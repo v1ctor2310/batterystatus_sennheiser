@@ -154,17 +154,17 @@ public final class DeviceSmoke extends Instrumentation {
             BatteryWidget.updateAll(context);
             await("Initial unknown widget levels", () -> widgetLevels(widget, "—", "—", "—"));
             Store.select(context, "02:00:00:00:00:01", "Smoke fixture");
-            AlertSmoke.recordFixture(context, 29, 80, -1, "Đã cập nhật");
+            AlertSmoke.recordFixture(context, 29, 80, -1, "Updated");
             await("Distinct fixture levels on bound widget", () -> widgetLevels(widget, "29%", "80%", "—"));
 
             BluetoothAdapter adapter = context.getSystemService(BluetoothManager.class).getAdapter();
             expect(adapter != null && !adapter.isEnabled(), "Expected disabled Bluetooth on emulator");
             MonitorService.start(screen, true);
             await("Foreground monitor reports Bluetooth disabled", () -> prefs.getBoolean("monitoring", false)
-                    && prefs.getString("status", "").contains("Bluetooth đang tắt"));
+                    && prefs.getString("status", "").contains("BT off"));
             await("Widget preserves last readings and shows Bluetooth status",
                     () -> widgetLevels(widget, "29%", "80%", "—")
-                            && widgetFooterContains(widget, "Bluetooth tắt"));
+                            && widgetFooterContains(widget, "BT off"));
             NotificationManager notifications = context.getSystemService(NotificationManager.class);
             expect(notifications.getNotificationChannel("battery_alerts") != null, "Charge alert channel");
             await("Charge alert triggered at 29% < 42%", () -> hasNotification(notifications, 2));

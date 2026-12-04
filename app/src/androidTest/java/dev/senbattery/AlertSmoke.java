@@ -36,7 +36,7 @@ public final class AlertSmoke {
         expect(findAlert(manager) == null, "Unexpected warning at threshold");
 
         BatteryReadings.record(context, 29, 30, 10, "fixture");
-        awaitAlert(manager, "Tai trái 29% · hộp 10%", 30);
+        awaitAlert(manager, "Left 29% · Case 10%", 30);
         expect(manager.getActiveNotifications().length == 1, "Expected one grouped notification");
         expect(Store.prefs(context).getInt("alerted", -1) == (BatteryPolicy.LEFT | BatteryPolicy.CASE),
                 "Only the two low components should be latched");
@@ -44,7 +44,7 @@ public final class AlertSmoke {
         // Disconnection/BT off failure keeps the last valid levels and time intact.
         SharedPreferences prefs = Store.prefs(context);
         long savedTime = prefs.getLong("time", 0);
-        BatteryReadings.recordFailure(context, "Tai nghe đã ngắt kết nối.");
+        BatteryReadings.recordFailure(context, "Disconnected");
         expect(prefs.getInt("left", -1) == 29 && prefs.getInt("right", -1) == 30
                 && prefs.getInt("case", -1) == 10, "Levels must remain preserved on disconnect");
         expect(prefs.getLong("time", 0) == savedTime, "Timestamp preserved on failure");
@@ -60,7 +60,7 @@ public final class AlertSmoke {
         BatteryReadings.record(context, 80, 80, 40, "fixture");
         // Changing threshold evaluates immediately against cached levels without waiting for a new BT read.
         Store.setThreshold(context, 45);
-        awaitAlert(manager, "Hộp 40%", 45);
+        awaitAlert(manager, "Case 40%", 45);
         Store.setThreshold(context, 40);
         awaitAlert(manager, null, 40);
     }
@@ -71,7 +71,7 @@ public final class AlertSmoke {
             Notification n = findAlert(manager);
             if (text == null && n == null) return;
             if (text != null && n != null && text.contentEquals(n.extras.getCharSequence(Notification.EXTRA_TEXT, ""))
-                    && ("Cần sạc · Pin dưới " + threshold + "%").contentEquals(
+                    && ("Charge · Below " + threshold + "%").contentEquals(
                             n.extras.getCharSequence(Notification.EXTRA_TITLE, ""))) return;
             SystemClock.sleep(50);
         } while (SystemClock.elapsedRealtime() < deadline);

@@ -56,7 +56,7 @@ public final class MainActivity extends Activity implements SharedPreferences.On
 
     private final TextView[] levels = new TextView[3];
     private static final String[] KEYS = {"left", "right", "case"};
-    private static final String[] LABELS = {"Tai trái", "Tai phải", "Hộp sạc"};
+    private static final String[] LABELS = {"Left", "Right", "Case"};
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable repaint = this::render;
     private final Runnable refreshAfterThreshold = () -> {
@@ -263,17 +263,17 @@ public final class MainActivity extends Activity implements SharedPreferences.On
         rendering = true;
         boolean selected = !data.getString("address", "").isEmpty();
         String name = data.getString("name", "");
-        setText(R.id.device_name, selected ? (name.isEmpty() ? "Tai nghe đã chọn" : name) : "Chưa chọn tai nghe");
+        setText(R.id.device_name, selected ? (name.isEmpty() ? "Selected" : name) : "No device");
         for (int i = 0; i < levels.length; i++) {
             int value = data.getInt(KEYS[i], -1);
             boolean known = selected && value >= 0 && value <= 100;
             levels[i].setText(known ? value + "%" : "—");
             ((View) levels[i].getParent()).setContentDescription(
-                    LABELS[i] + ", " + (known ? value + " phần trăm" : "chưa có dữ liệu"));
+                    LABELS[i] + ", " + (known ? value + " percent" : "no data"));
         }
         String status = data.getString("status", "");
-        setText(R.id.reading_status, selected ? (status.isEmpty() ? "Chưa có dữ liệu pin." : status)
-                : "Chọn Momentum TW3 đã ghép đôi trong cài đặt Bluetooth.");
+        setText(R.id.reading_status, selected ? (status.isEmpty() ? "No data" : status)
+                : "Pair Momentum TW3 in Bluetooth.");
         long time = data.getLong("time", 0);
         TextView date = findViewById(R.id.reading_time);
         date.setVisibility(selected && time > 0 ? View.VISIBLE : View.GONE);
@@ -324,13 +324,13 @@ public final class MainActivity extends Activity implements SharedPreferences.On
 
     private void requestAction(int action) {
         if (adapter() == null) {
-            message("Thiết bị này không có bộ điều hợp Bluetooth.");
+            message("Bluetooth unavailable");
             return;
         }
         if (!hasConnect()) {
             pending = action;
             if (previouslyDenied("connect") && !shouldShowRequestPermissionRationale(Manifest.permission.BLUETOOTH_CONNECT)) {
-                appSettings("Cho phép “Thiết bị ở gần” để đọc pin tai nghe đã ghép đôi.");
+                appSettings("Allow Nearby devices permission.");
                 return;
             }
             requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT}, REQUEST_CONNECT);
@@ -338,14 +338,14 @@ public final class MainActivity extends Activity implements SharedPreferences.On
         }
         try {
             if (!adapter().isEnabled()) {
-                showDialog(new AlertDialog.Builder(this).setTitle("Bluetooth đang tắt")
-                        .setMessage("Bật Bluetooth và kết nối Momentum TW3 rồi thử đọc lại.")
-                        .setNeutralButton("Đóng", null).setPositiveButton("Mở Bluetooth",
+                showDialog(new AlertDialog.Builder(this).setTitle("BT off")
+                        .setMessage("Turn on Bluetooth and connect Momentum TW3.")
+                        .setNeutralButton("Close", null).setPositiveButton("Bluetooth",
                                 (d, w) -> open(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS))));
             } else if (action == SELECT) {
                 chooseDevice(false);
             } else if (prefs().getString("address", "").isEmpty()) {
-                message("Hãy chọn tai nghe trước khi bật theo dõi.");
+                message("Select earbuds first");
                 chooseDevice(action == MONITOR);
             } else if (action == MONITOR) {
                 requestNotifications(MONITOR);
@@ -353,7 +353,7 @@ public final class MainActivity extends Activity implements SharedPreferences.On
                 startReading(false, true);
             }
         } catch (SecurityException e) {
-            message("Quyền Bluetooth vừa thay đổi. Hãy cấp quyền rồi thử lại.");
+            message("Bluetooth permission required");
         }
     }
 
@@ -364,11 +364,11 @@ public final class MainActivity extends Activity implements SharedPreferences.On
         bonded.sort(Comparator.comparing((BluetoothDevice d) -> !isLikelySennheiser(d))
                 .thenComparing(this::deviceLabel, String.CASE_INSENSITIVE_ORDER)
                 .thenComparing(BluetoothDevice::getAddress));
-        AlertDialog.Builder dialog = new AlertDialog.Builder(this).setTitle("Tai nghe đã ghép đôi")
-                .setNegativeButton("Đóng", null)
-                .setNeutralButton("Mở Bluetooth", (d, w) -> open(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)));
+        AlertDialog.Builder dialog = new AlertDialog.Builder(this).setTitle("Paired devices")
+                .setNegativeButton("Close", null)
+                .setNeutralButton("Bluetooth", (d, w) -> open(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)));
         if (bonded.isEmpty()) {
-            dialog.setMessage("Ghép đôi Momentum TW3 trong cài đặt Bluetooth rồi quay lại đây.");
+            dialog.setMessage("Pair Momentum TW3 in Bluetooth settings.");
         } else {
             String[] labels = new String[bonded.size()];
             for (int i = 0; i < labels.length; i++)
@@ -384,7 +384,7 @@ public final class MainActivity extends Activity implements SharedPreferences.On
                     if (startMonitoringAfterChoice) requestNotifications(MONITOR);
                     else startReading(false, true);
                 } catch (SecurityException e) {
-                    message("Cần cấp quyền Thiết bị ở gần để chọn tai nghe.");
+                    message("Nearby devices permission required");
                 }
             });
         }
@@ -416,14 +416,14 @@ public final class MainActivity extends Activity implements SharedPreferences.On
         } catch (SecurityException e) {
             name = null;
         }
-        return name == null || name.trim().isEmpty() ? "Thiết bị Bluetooth" : name;
+        return name == null || name.trim().isEmpty() ? "Bluetooth device" : name;
     }
 
     private void startReading(boolean continuous, boolean manual) {
         try {
             MonitorService.start(this, continuous, manual);
         } catch (SecurityException | IllegalStateException e) {
-            message("Chưa thể bắt đầu đọc pin. Hãy kiểm tra Bluetooth rồi thử lại.");
+            message("Cannot start reading");
         }
     }
 
@@ -438,7 +438,7 @@ public final class MainActivity extends Activity implements SharedPreferences.On
         if (action == MONITOR) startReading(true, true);
         if (!alertsAvailable()) {
             if (action == ALERTS_ONLY) openNotificationSettings();
-            else message("Đang theo dõi pin. Bật thông báo trong cài đặt để nhận cảnh báo.");
+            else message("Enable notifications for low-battery alerts");
         }
     }
 
@@ -454,12 +454,12 @@ public final class MainActivity extends Activity implements SharedPreferences.On
         boolean denied = results[0] != PackageManager.PERMISSION_GRANTED;
         if (request == REQUEST_CONNECT) {
             getPreferences(Context.MODE_PRIVATE).edit().putBoolean("connect", denied).apply();
-            if (denied) message("Không thể đọc tai nghe khi thiếu quyền Thiết bị ở gần.");
+            if (denied) message("Nearby devices permission required");
             else if (action != 0) requestAction(action);
         } else if (request == REQUEST_NOTIFICATIONS) {
             getPreferences(Context.MODE_PRIVATE).edit().putBoolean("notifications", denied).apply();
             if (action == MONITOR) startReading(true, true);
-            if (denied) message("Bạn vẫn xem được pin. Cần quyền thông báo để nhận cảnh báo sạc.");
+            if (denied) message("Notifications needed for low-battery alerts");
             render();
         }
     }
@@ -481,8 +481,8 @@ public final class MainActivity extends Activity implements SharedPreferences.On
     }
 
     private void appSettings(String detail) {
-        showDialog(new AlertDialog.Builder(this).setTitle("Quyền Bluetooth").setMessage(detail)
-                .setNegativeButton("Đóng", null).setPositiveButton("Mở cài đặt",
+        showDialog(new AlertDialog.Builder(this).setTitle("Bluetooth permission").setMessage(detail)
+                .setNegativeButton("Close", null).setPositiveButton("Settings",
                         (d, w) -> openAppDetails()));
     }
 
@@ -507,12 +507,12 @@ public final class MainActivity extends Activity implements SharedPreferences.On
                 // Launchers can restrict pinning. Their widget picker is still available.
             }
         }
-        message("Nhấn giữ màn hình chính, chọn Widget, rồi chọn Sen battery.");
+        message("Add Sen battery from your launcher widgets");
     }
 
     private void open(Intent intent) {
         try { startActivity(intent); }
-        catch (ActivityNotFoundException e) { message("Hãy mở mục này trong Cài đặt của điện thoại."); }
+        catch (ActivityNotFoundException e) { message("Open in system Settings"); }
     }
 
     private void message(String message) { Toast.makeText(this, message, Toast.LENGTH_LONG).show(); }

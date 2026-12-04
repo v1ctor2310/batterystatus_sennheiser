@@ -10,6 +10,7 @@ import android.app.Service;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothManager;
+import android.bluetooth.BluetoothProfile;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -36,12 +37,13 @@ public final class MonitorService extends Service {
     private BluetoothReader active;
     private PowerManager.WakeLock wakeLock;
     private PendingIntent pollAlarm;
+    private boolean deviceConnected;
     private boolean destroyed;
     private static boolean running;
 
     private final BroadcastReceiver pollReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
-            if (!destroyed && Store.prefs(MonitorService.this).getBoolean("monitoring", false)) {
+            if (!destroyed && deviceConnected && Store.prefs(MonitorService.this).getBoolean("monitoring", false)) {
                 readIfIdle();
             }
         }
@@ -55,29 +57,35 @@ public final class MonitorService extends Service {
             if (BluetoothAdapter.ACTION_STATE_CHANGED.equals(action)) {
                 int state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR);
                 if (state == BluetoothAdapter.STATE_OFF || state == BluetoothAdapter.STATE_TURNING_OFF) {
+                    deviceConnected = false;
                     handler.removeCallbacks(delayedRead);
+                    cancelNextPollAlarm();
                     cancelActive();
-                    BatteryReadings.recordFailure(MonitorService.this, "Bluetooth đang tắt.");
+                    BatteryReadings.recordFailure(MonitorService.this, "BT off");
                 } else if (state == BluetoothAdapter.STATE_ON && !selectedAddress.isEmpty()) {
-                    scheduleQuickRead();
+                    checkConnectedAndRead(selectedAddress);
                 }
                 return;
             }
             BluetoothDevice device = bluetoothDeviceExtra(intent);
             if (device == null || !selectedAddress.equals(device.getAddress())) return;
             if (BluetoothDevice.ACTION_ACL_CONNECTED.equals(action)) {
+                deviceConnected = true;
                 scheduleQuickRead();
             } else if (BluetoothDevice.ACTION_ACL_DISCONNECTED.equals(action)) {
+                deviceConnected = false;
                 handler.removeCallbacks(delayedRead);
-                if (active == null) {
-                    BatteryReadings.recordFailure(MonitorService.this, "Tai nghe đã ngắt kết nối.");
-                }
+                cancelNextPollAlarm();
+                cancelActive();
+                BatteryReadings.recordFailure(MonitorService.this, "Disconnected");
             } else if (BluetoothDevice.ACTION_BOND_STATE_CHANGED.equals(action)) {
                 int bond = intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.ERROR);
                 if (bond == BluetoothDevice.BOND_NONE) {
+                    deviceConnected = false;
                     handler.removeCallbacks(delayedRead);
+                    cancelNextPollAlarm();
                     cancelActive();
-                    BatteryReadings.recordFailure(MonitorService.this, "Tai nghe đã hủy ghép đôi.");
+                    BatteryReadings.recordFailure(MonitorService.this, "Not paired");
                     stop(MonitorService.this);
                 }
             }
@@ -97,9 +105,7 @@ public final class MonitorService extends Service {
                     .putExtra("continuous", continuous)
                     .putExtra("manual", manual));
         } catch (IllegalStateException | SecurityException e) {
-            String msg = e instanceof SecurityException
-                    ? "Cần quyền Thiết bị ở gần để đọc pin."
-                    : "Mở ứng dụng để tiếp tục theo dõi nền.";
+            String msg = e instanceof SecurityException ? "Permission needed" : "Open app to resume";
             Store.prefs(context).edit().putString("status", msg).putBoolean("stale", true).apply();
             BatteryWidget.updateAll(context);
         }
@@ -115,7 +121,7 @@ public final class MonitorService extends Service {
         super.onCreate();
         running = true;
         NotificationManager manager = getSystemService(NotificationManager.class);
-        manager.createNotificationChannel(new NotificationChannel(MONITOR, "Theo dõi tai nghe",
+        manager.createNotificationChannel(new NotificationChannel(MONITOR, "Monitoring",
                 NotificationManager.IMPORTANCE_LOW));
         BatteryReadings.createAlertChannel(manager);
 
@@ -144,11 +150,10 @@ public final class MonitorService extends Service {
                 || (intent != null && intent.getBooleanExtra("continuous", false));
         try {
             startForeground(MONITOR_ID, BatteryReadings.notification(this, MONITOR).setContentTitle("Sen battery")
-                    .setContentText(continuous ? "Đang theo dõi pin mỗi 5 phút" : "Đang đọc pin tai nghe")
+                    .setContentText(continuous ? "Monitoring while connected" : "Reading battery")
                     .setOngoing(true).build());
         } catch (SecurityException e) {
-            Store.prefs(this).edit().putString("status", "Cần quyền Thiết bị ở gần để theo dõi.")
-                    .putBoolean("stale", true).apply();
+            Store.prefs(this).edit().putString("status", "Permission needed").putBoolean("stale", true).apply();
             BatteryWidget.updateAll(this);
             stopSelf();
             return START_NOT_STICKY;
@@ -156,8 +161,13 @@ public final class MonitorService extends Service {
         p.edit().putBoolean("monitoring", continuous).apply();
         cancelNextPollAlarm();
         handler.removeCallbacks(delayedRead);
-        if (manual) cancelActive();
-        if (active == null) read();
+        if (manual) {
+            cancelActive();
+            if (active == null) read();
+        } else if (active == null) {
+            String address = p.getString("address", "");
+            checkConnectedAndRead(address);
+        }
         return continuous ? START_STICKY : START_NOT_STICKY;
     }
 
@@ -168,6 +178,74 @@ public final class MonitorService extends Service {
     private void scheduleQuickRead() {
         handler.removeCallbacks(delayedRead);
         handler.postDelayed(delayedRead, CONNECT_READ_DELAY_MS);
+    }
+
+    @SuppressLint("MissingPermission")
+    private void checkConnectedAndRead(String address) {
+        BluetoothManager manager = getSystemService(BluetoothManager.class);
+        BluetoothAdapter adapter = manager == null ? null : manager.getAdapter();
+        if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)
+                != PackageManager.PERMISSION_GRANTED) {
+            BatteryReadings.recordFailure(this, "Permission needed");
+            stopSelf();
+            return;
+        }
+        if (!BluetoothAdapter.checkBluetoothAddress(address) || adapter == null) {
+            BatteryReadings.recordFailure(this, adapter == null ? "No Bluetooth" : "Select earbuds");
+            stopSelf();
+            return;
+        }
+        if (!adapter.isEnabled()) {
+            deviceConnected = false;
+            cancelNextPollAlarm();
+            BatteryReadings.recordFailure(this, "BT off");
+            if (!Store.prefs(this).getBoolean("monitoring", false)) stopSelf();
+            return;
+        }
+        if (adapter.getProfileConnectionState(BluetoothProfile.A2DP) != BluetoothAdapter.STATE_CONNECTED
+                && adapter.getProfileConnectionState(BluetoothProfile.HEADSET) != BluetoothAdapter.STATE_CONNECTED) {
+            deviceConnected = false;
+            cancelNextPollAlarm();
+            BatteryReadings.recordFailure(this, "Disconnected");
+            if (!Store.prefs(this).getBoolean("monitoring", false)) stopSelf();
+            return;
+        }
+        probeProfileAndRead(adapter, address, BluetoothProfile.HEADSET);
+    }
+
+    @SuppressLint("MissingPermission")
+    private void probeProfileAndRead(BluetoothAdapter adapter, String address, int profile) {
+        adapter.getProfileProxy(this, new BluetoothProfile.ServiceListener() {
+            @Override public void onServiceConnected(int p, BluetoothProfile proxy) {
+                boolean matched = false;
+                try {
+                    for (BluetoothDevice d : proxy.getConnectedDevices()) {
+                        if (address.equals(d.getAddress())) {
+                            matched = true;
+                            break;
+                        }
+                    }
+                } catch (SecurityException ignored) {
+                    matched = false;
+                } finally {
+                    adapter.closeProfileProxy(p, proxy);
+                }
+                if (destroyed) return;
+                if (matched) {
+                    deviceConnected = true;
+                    readIfIdle();
+                } else if (profile == BluetoothProfile.HEADSET) {
+                    probeProfileAndRead(adapter, address, BluetoothProfile.A2DP);
+                } else {
+                    deviceConnected = false;
+                    cancelNextPollAlarm();
+                    BatteryReadings.recordFailure(MonitorService.this, "Disconnected");
+                    if (!Store.prefs(MonitorService.this).getBoolean("monitoring", false)) stopSelf();
+                }
+            }
+
+            @Override public void onServiceDisconnected(int p) {}
+        }, profile);
     }
 
     @SuppressLint("MissingPermission")
@@ -182,19 +260,21 @@ public final class MonitorService extends Service {
                 throw new SecurityException();
             }
             if (!BluetoothAdapter.checkBluetoothAddress(address) || adapter == null) {
-                BatteryReadings.recordFailure(this,
-                        adapter == null ? "Máy không hỗ trợ Bluetooth." : "Chọn tai nghe đã ghép đôi.");
+                BatteryReadings.recordFailure(this, adapter == null ? "No Bluetooth" : "Select earbuds");
                 stopSelf();
                 return;
             }
             if (!adapter.isEnabled()) {
-                BatteryReadings.recordFailure(this, "Bluetooth đang tắt.");
-                schedule();
+                deviceConnected = false;
+                cancelNextPollAlarm();
+                BatteryReadings.recordFailure(this, "BT off");
+                if (!p.getBoolean("monitoring", false)) stopSelf();
                 return;
             }
             BluetoothDevice device = adapter.getRemoteDevice(address);
             if (device.getBondState() != BluetoothDevice.BOND_BONDED) {
-                BatteryReadings.recordFailure(this, "Hãy ghép đôi Momentum TW3 trong Bluetooth.");
+                deviceConnected = false;
+                BatteryReadings.recordFailure(this, "Not paired");
                 if (p.getBoolean("monitoring", false)) {
                     p.edit().putBoolean("monitoring", false).apply();
                 }
@@ -202,30 +282,40 @@ public final class MonitorService extends Service {
                 return;
             }
             acquireWakeLock();
-            p.edit().putString("status", "Đang đọc pin…").apply();
+            p.edit().putString("status", "Reading…").apply();
             active = BluetoothReader.read(this, device, (received, left, right, box, status) -> {
                 releaseWakeLock();
                 if (destroyed) return;
                 active = null;
                 if (address.equals(p.getString("address", ""))) {
-                    if (received) BatteryReadings.record(this, left, right, box, status);
-                    else BatteryReadings.recordFailure(this, status);
+                    if (received) {
+                        deviceConnected = true;
+                        BatteryReadings.record(this, left, right, box, status);
+                    } else {
+                        deviceConnected = false;
+                        BatteryReadings.recordFailure(this, status);
+                    }
                 }
                 schedule();
             });
         } catch (SecurityException e) {
             releaseWakeLock();
-            BatteryReadings.recordFailure(this, "Cần quyền Thiết bị ở gần để đọc pin.");
+            BatteryReadings.recordFailure(this, "Permission needed");
             stopSelf();
         }
     }
 
     private void schedule() {
         if (Store.prefs(this).getBoolean("monitoring", false)) {
-            AlarmManager alarms = getSystemService(AlarmManager.class);
-            if (alarms != null && pollAlarm != null) {
-                alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP,
-                        SystemClock.elapsedRealtime() + INTERVAL, pollAlarm);
+            if (deviceConnected) {
+                AlarmManager alarms = getSystemService(AlarmManager.class);
+                if (alarms != null && pollAlarm != null) {
+                    alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                            SystemClock.elapsedRealtime() + INTERVAL, pollAlarm);
+                }
+            } else {
+                // Earbuds are not connected; stay idle with zero periodic wakeups until ACL_CONNECTED.
+                cancelNextPollAlarm();
             }
         } else {
             cancelNextPollAlarm();

@@ -63,21 +63,11 @@ public final class BatteryWidget extends AppWidgetProvider {
                     : DateFormat.getDateFormat(context).format(readAt)
                             + " " + DateFormat.getTimeFormat(context).format(readAt);
             if (stale && !rawStatus.isEmpty()) {
-                return timestamp + " · " + compactStatus(rawStatus);
+                return timestamp + " · " + rawStatus;
             }
             return context.getString(R.string.widget_last_read, timestamp);
         }
-        return rawStatus.isEmpty() ? context.getString(R.string.widget_unread) : compactStatus(rawStatus);
-    }
-
-    private static String compactStatus(String status) {
-        if (status.contains("Bluetooth đang tắt")) return "Bluetooth tắt";
-        if (status.contains("ngắt kết nối")) return "Chưa kết nối";
-        if (status.contains("hủy ghép đôi")) return "Hủy ghép đôi";
-        if (status.contains("ghép đôi")) return "Chưa ghép đôi";
-        if (status.contains("chưa phản hồi")) return "Chưa phản hồi";
-        if (status.contains("Không kết nối được")) return "Chưa kết nối";
-        return status.endsWith(".") ? status.substring(0, status.length() - 1) : status;
+        return rawStatus.isEmpty() ? context.getString(R.string.widget_unread) : rawStatus;
     }
 
     private static void setLevel(Context context, RemoteViews views, int viewId, int labelId, int value) {
