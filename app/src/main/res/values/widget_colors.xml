@@ -3,4 +3,8 @@
     <color name="widget_bg">#1C1C1E</color>
     <color name="widget_fg">#FFFFFF</color>
     <color name="widget_ring_track">#38FFFFFF</color>
+    <color name="widget_ring_high">#30D158</color>
+    <color name="widget_ring_mid">#0A84FF</color>
+    <color name="widget_ring_low">#FF9F0A</color>
+    <color name="widget_ring_critical">#FF453A</color>
 </resources>

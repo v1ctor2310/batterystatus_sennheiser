@@ -273,7 +273,7 @@ public final class MainActivity extends Activity implements SharedPreferences.On
         }
         String status = data.getString("status", "");
         setText(R.id.reading_status, selected ? (status.isEmpty() ? "Disconnected" : status)
-                : "Pair Momentum TW3 in Bluetooth.");
+                : "Pair Sennheiser earbuds in Bluetooth.");
         Button read = findViewById(R.id.refresh);
         read.setEnabled(selected);
         if (!dragging) {
@@ -333,7 +333,7 @@ public final class MainActivity extends Activity implements SharedPreferences.On
         try {
             if (!adapter().isEnabled()) {
                 showDialog(new AlertDialog.Builder(this).setTitle("BT off")
-                        .setMessage("Turn on Bluetooth and connect Momentum TW3.")
+                        .setMessage("Turn on Bluetooth and connect your earbuds.")
                         .setNeutralButton("Close", null).setPositiveButton("Bluetooth",
                                 (d, w) -> open(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS))));
             } else if (action == SELECT) {
@@ -360,7 +360,7 @@ public final class MainActivity extends Activity implements SharedPreferences.On
                 .setNegativeButton("Close", null)
                 .setNeutralButton("Bluetooth", (d, w) -> open(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)));
         if (bonded.isEmpty()) {
-            dialog.setMessage("Pair Momentum TW3 in Bluetooth settings.");
+            dialog.setMessage("Pair your Sennheiser earbuds in Bluetooth settings.");
         } else {
             String[] labels = new String[bonded.size()];
             for (int i = 0; i < labels.length; i++)
@@ -384,7 +384,8 @@ public final class MainActivity extends Activity implements SharedPreferences.On
 
     private boolean isLikelySennheiser(BluetoothDevice device) {
         String lower = deviceLabel(device).toLowerCase(Locale.ROOT);
-        if (lower.contains("momentum") || lower.contains("mtw3") || lower.contains("sennheiser")) {
+        if (lower.contains("sennheiser") || lower.contains("momentum")
+                || lower.contains("accentum") || lower.contains("mtw")) {
             return true;
         }
         try {

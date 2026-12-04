@@ -21,10 +21,12 @@ import android.os.SystemClock;
 public final class MonitorScheduler {
     static final String ACTION_POLL = "dev.senbattery.ACTION_POLL";
     static final long INTERVAL_MS = 10 * 60_000L;
-    private static final int BACKGROUND_READ_TIMEOUT_S = 7;
+    private static final int BACKGROUND_READ_TIMEOUT_S = 6;
     private static final int FOREGROUND_READ_TIMEOUT_S = 14;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static BluetoothReader activeForeground;
+    private static BluetoothReader activeBackground;
+    private static Runnable pendingBackgroundDelay;
 
     private MonitorScheduler() {}
 
@@ -38,6 +40,14 @@ public final class MonitorScheduler {
     public static void cancel(Context context) {
         AlarmManager alarms = context.getSystemService(AlarmManager.class);
         if (alarms != null) alarms.cancel(pollIntent(context));
+        if (pendingBackgroundDelay != null) {
+            MAIN.removeCallbacks(pendingBackgroundDelay);
+            pendingBackgroundDelay = null;
+        }
+        if (activeBackground != null) {
+            activeBackground.cancel();
+            activeBackground = null;
+        }
     }
 
     private static PendingIntent pollIntent(Context context) {
@@ -79,6 +89,10 @@ public final class MonitorScheduler {
             activeForeground.cancel();
             activeForeground = null;
         }
+        if (activeBackground != null) {
+            activeBackground.cancel();
+            activeBackground = null;
+        }
         p.edit().putString("status", "Reading…").apply();
         activeForeground = BluetoothReader.read(app, device, FOREGROUND_READ_TIMEOUT_S,
                 (received, left, right, box, status) -> {
@@ -96,7 +110,7 @@ public final class MonitorScheduler {
 
     /** Background poll/event check inside a BroadcastReceiver goAsync window. */
     @SuppressLint("MissingPermission")
-    static void pollIfConnected(Context context, long delayMs, Runnable done) {
+    static void pollIfConnected(Context context, long delayMs, boolean requireAudioProfile, Runnable done) {
         Context app = context.getApplicationContext();
         SharedPreferences p = Store.prefs(app);
         String address = p.getString("address", "");
@@ -120,19 +134,37 @@ public final class MonitorScheduler {
             done.run();
             return;
         }
-        if (adapter.getProfileConnectionState(BluetoothProfile.A2DP) != BluetoothAdapter.STATE_CONNECTED
-                && adapter.getProfileConnectionState(BluetoothProfile.HEADSET) != BluetoothAdapter.STATE_CONNECTED) {
-            BatteryReadings.clearOnDisconnect(app, "Disconnected");
-            cancel(app);
-            done.run();
-            return;
+
+        Runnable startStep = () -> {
+            if (!requireAudioProfile) {
+                runBackgroundRead(app, adapter, address, done);
+                return;
+            }
+            if (adapter.getProfileConnectionState(BluetoothProfile.A2DP) != BluetoothAdapter.STATE_CONNECTED
+                    && adapter.getProfileConnectionState(BluetoothProfile.HEADSET) != BluetoothAdapter.STATE_CONNECTED) {
+                BatteryReadings.clearOnDisconnect(app, "Disconnected");
+                cancel(app);
+                done.run();
+                return;
+            }
+            probeProfile(app, adapter, address, BluetoothProfile.HEADSET, done);
+        };
+
+        if (delayMs > 0) {
+            if (pendingBackgroundDelay != null) MAIN.removeCallbacks(pendingBackgroundDelay);
+            pendingBackgroundDelay = () -> {
+                pendingBackgroundDelay = null;
+                startStep.run();
+            };
+            MAIN.postDelayed(pendingBackgroundDelay, delayMs);
+        } else {
+            startStep.run();
         }
-        probeProfile(app, adapter, address, BluetoothProfile.HEADSET, delayMs, done);
     }
 
     @SuppressLint("MissingPermission")
     private static void probeProfile(Context app, BluetoothAdapter adapter, String address,
-                                     int profile, long delayMs, Runnable done) {
+                                     int profile, Runnable done) {
         adapter.getProfileProxy(app, new BluetoothProfile.ServiceListener() {
             @Override public void onServiceConnected(int p, BluetoothProfile proxy) {
                 boolean matched = false;
@@ -149,11 +181,9 @@ public final class MonitorScheduler {
                     adapter.closeProfileProxy(p, proxy);
                 }
                 if (matched) {
-                    Runnable executeRead = () -> runBackgroundRead(app, adapter, address, done);
-                    if (delayMs > 0) MAIN.postDelayed(executeRead, delayMs);
-                    else executeRead.run();
+                    runBackgroundRead(app, adapter, address, done);
                 } else if (profile == BluetoothProfile.HEADSET) {
-                    probeProfile(app, adapter, address, BluetoothProfile.A2DP, delayMs, done);
+                    probeProfile(app, adapter, address, BluetoothProfile.A2DP, done);
                 } else {
                     BatteryReadings.clearOnDisconnect(app, "Disconnected");
                     cancel(app);
@@ -181,20 +211,27 @@ public final class MonitorScheduler {
             done.run();
             return;
         }
-        BluetoothReader.read(app, device, BACKGROUND_READ_TIMEOUT_S, (received, left, right, box, status) -> {
-            try {
-                if (address.equals(prefs.getString("address", ""))) {
-                    if (received) {
-                        BatteryReadings.record(app, left, right, box, status);
-                        scheduleNext(app);
-                    } else {
-                        BatteryReadings.clearOnDisconnect(app, status);
-                        cancel(app);
+        if (activeBackground != null) {
+            activeBackground.cancel();
+            activeBackground = null;
+        }
+        activeBackground = BluetoothReader.read(app, device, BACKGROUND_READ_TIMEOUT_S,
+                (received, left, right, box, status) -> {
+                    activeBackground = null;
+                    try {
+                        if (address.equals(prefs.getString("address", ""))) {
+                            if (received) {
+                                BatteryReadings.record(app, left, right, box, status);
+                                scheduleNext(app);
+                            } else {
+                                BluetoothReceiver.resetConnectCooldown();
+                                BatteryReadings.clearOnDisconnect(app, status);
+                                cancel(app);
+                            }
+                        }
+                    } finally {
+                        done.run();
                     }
-                }
-            } finally {
-                done.run();
-            }
-        });
+                });
     }
 }

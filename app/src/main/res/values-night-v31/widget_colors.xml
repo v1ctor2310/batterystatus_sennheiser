@@ -3,4 +3,8 @@
     <color name="widget_bg">@android:color/system_neutral1_900</color>
     <color name="widget_fg">@android:color/system_neutral1_10</color>
     <color name="widget_ring_track">@android:color/system_neutral1_600</color>
+    <color name="widget_ring_high">#30D158</color>
+    <color name="widget_ring_mid">#0A84FF</color>
+    <color name="widget_ring_low">#FF9F0A</color>
+    <color name="widget_ring_critical">#FF453A</color>
 </resources>

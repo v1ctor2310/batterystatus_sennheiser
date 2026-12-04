@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_description">Momentum TW3 battery</string>
+    <string name="widget_description">Sennheiser wireless earbuds battery</string>
     <string name="widget_left">Left</string>
     <string name="widget_right">Right</string>
     <string name="widget_case">Case</string>
