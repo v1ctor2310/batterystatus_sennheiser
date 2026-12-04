@@ -17,7 +17,7 @@ public final class Store {
         int threshold = p.getInt("threshold", BatteryPolicy.DEFAULT_THRESHOLD);
         p.edit().clear().putString("address", address).putString("name", name)
             .putInt("threshold", threshold).apply();
-        context.getSystemService(NotificationManager.class).cancel(MonitorService.ALERT_ID);
+        context.getSystemService(NotificationManager.class).cancel(BatteryReadings.ALERT_ID);
         BatteryWidget.updateAll(context);
     }
 

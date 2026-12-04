@@ -1,10 +1,8 @@
 package dev.senbattery;
 
 import android.Manifest;
-import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
-import android.app.PendingIntent;
 import android.app.Service;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothManager;
@@ -16,14 +14,9 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
-import android.service.notification.StatusBarNotification;
-import java.util.ArrayList;
-import java.util.List;
 
 public final class MonitorService extends Service {
-    static final int ALERT_ID = 2;
     private static final int MONITOR_ID = 1;
-    private static final String ALERTS = "battery_alerts";
     private static final String MONITOR = "battery_monitor";
     private static final long INTERVAL = 5 * 60_000L;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -62,15 +55,7 @@ public final class MonitorService extends Service {
         NotificationManager manager = getSystemService(NotificationManager.class);
         manager.createNotificationChannel(new NotificationChannel(MONITOR, "Theo dõi tai nghe",
                 NotificationManager.IMPORTANCE_LOW));
-        manager.createNotificationChannel(new NotificationChannel(ALERTS, "Cảnh báo cần sạc",
-                NotificationManager.IMPORTANCE_HIGH));
-    }
-
-    private Notification.Builder notification(String channel) {
-        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class),
-                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        return new Notification.Builder(this, channel).setSmallIcon(R.drawable.ic_notification)
-                .setContentIntent(open).setShowWhen(false);
+        BatteryReadings.createAlertChannel(manager);
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
@@ -78,7 +63,7 @@ public final class MonitorService extends Service {
         boolean continuous = p.getBoolean("monitoring", false)
                 || (intent != null && intent.getBooleanExtra("continuous", false));
         try {
-            startForeground(MONITOR_ID, notification(MONITOR).setContentTitle("Sen battery")
+            startForeground(MONITOR_ID, BatteryReadings.notification(this, MONITOR).setContentTitle("Sen battery")
                 .setContentText(continuous ? "Đang theo dõi pin mỗi 5 phút" : "Đang đọc pin tai nghe")
                 .setOngoing(true).build());
         } catch (SecurityException e) {
@@ -106,7 +91,7 @@ public final class MonitorService extends Service {
                 return;
             }
             if (!adapter.isEnabled()) {
-                record(-1, -1, -1, "Bluetooth đang tắt.");
+                BatteryReadings.record(this, -1, -1, -1, "Bluetooth đang tắt.");
                 schedule();
                 return;
             }
@@ -114,7 +99,7 @@ public final class MonitorService extends Service {
             active = BluetoothReader.read(this, adapter.getRemoteDevice(address), (left, right, box, status) -> {
                 if (destroyed) return;
                 active = null;
-                if (address.equals(p.getString("address", ""))) record(left, right, box, status);
+                if (address.equals(p.getString("address", ""))) BatteryReadings.record(this, left, right, box, status);
                 schedule();
             });
         } catch (SecurityException e) {
@@ -126,55 +111,6 @@ public final class MonitorService extends Service {
     private void schedule() {
         if (Store.prefs(this).getBoolean("monitoring", false)) handler.postDelayed(poll, INTERVAL);
         else stopSelf();
-    }
-
-    private void record(int left, int right, int box, String status) {
-        SharedPreferences p = Store.prefs(this);
-        int threshold = p.getInt("threshold", BatteryPolicy.DEFAULT_THRESHOLD);
-        int old = p.getInt("alerted", 0);
-        BatteryPolicy.Decision decision = BatteryPolicy.evaluate(threshold, old, left, right, box);
-        int alerted = decision.recoveredMask;
-        NotificationManager manager = getSystemService(NotificationManager.class);
-        if (decision.newLowMask != 0 && postAlert(manager, decision.lowMask, left, right, box, threshold, false)) {
-            alerted |= decision.newLowMask;
-        } else if (decision.recoveredMask != old && decision.newLowMask == 0) {
-            if (decision.lowMask == 0) manager.cancel(ALERT_ID);
-            else {
-                for (StatusBarNotification n : manager.getActiveNotifications()) {
-                    if (n.getId() == ALERT_ID) {
-                        postAlert(manager, decision.lowMask, left, right, box, threshold, true);
-                    }
-                }
-            }
-        }
-        SharedPreferences.Editor edit = p.edit().putInt("left", left).putInt("right", right)
-                .putInt("case", box).putString("status", status).putInt("alerted", alerted);
-        if (left >= 0 || right >= 0 || box >= 0) {
-            edit.putLong("time", System.currentTimeMillis());
-        }
-        edit.apply();
-        BatteryWidget.updateAll(this);
-    }
-
-    private boolean postAlert(NotificationManager manager, int mask, int left, int right, int box,
-                              int threshold, boolean silent) {
-        if (!manager.areNotificationsEnabled()
-                || manager.getNotificationChannel(ALERTS).getImportance() == NotificationManager.IMPORTANCE_NONE)
-            return false;
-        List<String> parts = new ArrayList<>();
-        if ((mask & BatteryPolicy.LEFT) != 0) parts.add("Tai trái " + left + "%");
-        if ((mask & BatteryPolicy.RIGHT) != 0) parts.add("tai phải " + right + "%");
-        if ((mask & BatteryPolicy.CASE) != 0) parts.add("hộp " + box + "%");
-        String message = String.join(" · ", parts);
-        try {
-            manager.notify(ALERT_ID, notification(ALERTS)
-                .setContentTitle("Cần sạc · Pin dưới " + threshold + "%")
-                .setContentText(message).setStyle(new Notification.BigTextStyle().bigText(message))
-                .setOnlyAlertOnce(silent).setAutoCancel(true).build());
-            return true;
-        } catch (SecurityException e) {
-            return false;
-        }
     }
 
     @Override public IBinder onBind(Intent intent) { return null; }

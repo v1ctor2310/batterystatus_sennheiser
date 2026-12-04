@@ -30,6 +30,8 @@ Dùng JDK 17, Android SDK 35 và Build Tools 35.0.0. Từ thư mục gốc chạ
 ./gradlew :app:lintDebug :app:assembleDebug :app:assembleRelease
 ```
 
+Để chạy kiểm thử trên một máy ảo Android 15 (API 35) mới, build thêm `:app:assembleDebugAndroidTest` rồi chạy `./scripts/test-device.sh emulator-5554` với serial của máy ảo. Bộ kiểm thử mở app, tương tác với hộp thoại quyền của Android, gắn widget vào AppWidgetHost, đọc nội dung thông báo hệ thống và kiểm tra dịch vụ khi tắt Bluetooth.
+
 APK debug nằm ở `app/build/outputs/apk/debug/app-debug.apk`. GitHub Actions chạy kiểm thử và build. Tag `v*` cung cấp bản release chưa ký cho người duy trì. Workflow cũng hỗ trợ ký và đăng APK với khóa phát hành do người duy trì cấu hình trong GitHub Actions secrets. Khóa ký cần được sao lưu riêng để các bản sau có thể cập nhật đè lên bản đã cài.
 
 ## Đối chiếu trên Samsung và TW3
