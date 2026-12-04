@@ -1,90 +1,140 @@
 <?xml version="1.0" encoding="utf-8"?>
-<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:paddingStart="14dp"
-    android:paddingEnd="14dp"
-    android:paddingTop="10dp"
+    android:orientation="horizontal"
+    android:gravity="center"
+    android:baselineAligned="false"
+    android:paddingStart="12dp"
+    android:paddingEnd="12dp"
+    android:paddingTop="8dp"
     android:paddingBottom="8dp"
     android:background="@drawable/widget_surface">
 
-    <TextView
-        android:id="@+id/widget_time"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_alignParentBottom="true"
-        android:gravity="center"
-        android:singleLine="true"
-        android:ellipsize="end"
-        android:text="@string/widget_unread"
-        android:textColor="@color/widget_fg_muted"
-        android:textSize="11sp" />
-
     <LinearLayout
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_alignParentTop="true"
-        android:layout_above="@id/widget_time"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:baselineAligned="false">
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:gravity="center">
+
+        <FrameLayout
+            android:layout_width="52dp"
+            android:layout_height="52dp">
+            <ImageView
+                android:id="@+id/widget_left_ring"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:src="@drawable/widget_ring_placeholder"
+                android:importantForAccessibility="no" />
+            <ImageView
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:layout_gravity="center"
+                android:src="@drawable/ic_left"
+                android:tint="@color/widget_fg"
+                android:importantForAccessibility="no" />
+        </FrameLayout>
 
         <TextView
             android:id="@+id/widget_left_level"
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:drawableTop="@drawable/ic_left"
-            android:drawableTint="@color/widget_fg"
-            android:drawablePadding="4dp"
+            android:layout_marginTop="4dp"
             android:gravity="center"
             android:singleLine="true"
             android:autoSizeTextType="uniform"
-            android:autoSizeMinTextSize="12sp"
-            android:autoSizeMaxTextSize="22sp"
+            android:autoSizeMinTextSize="11sp"
+            android:autoSizeMaxTextSize="15sp"
             android:autoSizeStepGranularity="1sp"
             android:text="@string/widget_unknown"
             android:textColor="@color/widget_fg"
-            android:textSize="22sp"
+            android:textSize="15sp"
             android:fontFamily="sans-serif-medium" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:gravity="center">
+
+        <FrameLayout
+            android:layout_width="52dp"
+            android:layout_height="52dp">
+            <ImageView
+                android:id="@+id/widget_right_ring"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:src="@drawable/widget_ring_placeholder"
+                android:importantForAccessibility="no" />
+            <ImageView
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:layout_gravity="center"
+                android:src="@drawable/ic_right"
+                android:tint="@color/widget_fg"
+                android:importantForAccessibility="no" />
+        </FrameLayout>
 
         <TextView
             android:id="@+id/widget_right_level"
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:drawableTop="@drawable/ic_right"
-            android:drawableTint="@color/widget_fg"
-            android:drawablePadding="4dp"
+            android:layout_marginTop="4dp"
             android:gravity="center"
             android:singleLine="true"
             android:autoSizeTextType="uniform"
-            android:autoSizeMinTextSize="12sp"
-            android:autoSizeMaxTextSize="22sp"
+            android:autoSizeMinTextSize="11sp"
+            android:autoSizeMaxTextSize="15sp"
             android:autoSizeStepGranularity="1sp"
             android:text="@string/widget_unknown"
             android:textColor="@color/widget_fg"
-            android:textSize="22sp"
+            android:textSize="15sp"
             android:fontFamily="sans-serif-medium" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:gravity="center">
+
+        <FrameLayout
+            android:layout_width="52dp"
+            android:layout_height="52dp">
+            <ImageView
+                android:id="@+id/widget_case_ring"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:src="@drawable/widget_ring_placeholder"
+                android:importantForAccessibility="no" />
+            <ImageView
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:layout_gravity="center"
+                android:src="@drawable/ic_case"
+                android:tint="@color/widget_fg"
+                android:importantForAccessibility="no" />
+        </FrameLayout>
 
         <TextView
             android:id="@+id/widget_case_level"
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:drawableTop="@drawable/ic_case"
-            android:drawableTint="@color/widget_fg"
-            android:drawablePadding="4dp"
+            android:layout_marginTop="4dp"
             android:gravity="center"
             android:singleLine="true"
             android:autoSizeTextType="uniform"
-            android:autoSizeMinTextSize="12sp"
-            android:autoSizeMaxTextSize="22sp"
+            android:autoSizeMinTextSize="11sp"
+            android:autoSizeMaxTextSize="15sp"
             android:autoSizeStepGranularity="1sp"
             android:text="@string/widget_unknown"
             android:textColor="@color/widget_fg"
-            android:textSize="22sp"
+            android:textSize="15sp"
             android:fontFamily="sans-serif-medium" />
     </LinearLayout>
-</RelativeLayout>
+</LinearLayout>

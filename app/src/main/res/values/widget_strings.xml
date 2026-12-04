@@ -4,9 +4,7 @@
     <string name="widget_left">Left</string>
     <string name="widget_right">Right</string>
     <string name="widget_case">Case</string>
-    <string name="widget_unknown">—</string>
-    <string name="widget_unread">No data</string>
-    <string name="widget_choose">Tap to select</string>
-    <string name="widget_last_read">%1$s</string>
+    <string name="widget_unknown">-</string>
+    <string name="widget_unread">Disconnected</string>
     <string name="widget_battery_a11y">%1$s: %2$s</string>
 </resources>

@@ -7,19 +7,21 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.text.format.DateFormat;
-import android.text.format.DateUtils;
+import android.os.Bundle;
 import android.widget.RemoteViews;
 
-import java.util.Date;
-
-/** Home-screen view of the latest sample saved by the Bluetooth monitor. */
+/** Home-screen Samsung-style circular battery view for left bud, right bud, and case. */
 public final class BatteryWidget extends AppWidgetProvider {
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] widgetIds) {
         if (widgetIds.length > 0) {
             manager.updateAppWidget(widgetIds, views(context));
         }
+    }
+
+    @Override
+    public void onAppWidgetOptionsChanged(Context context, AppWidgetManager manager, int widgetId, Bundle newOptions) {
+        manager.updateAppWidget(widgetId, views(context));
     }
 
     public static void updateAll(Context context) {
@@ -32,16 +34,18 @@ public final class BatteryWidget extends AppWidgetProvider {
 
     private static RemoteViews views(Context context) {
         SharedPreferences prefs = Store.prefs(context);
-        boolean selected = !prefs.getString("address", "").isEmpty();
-        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.battery_widget);
-        setLevel(context, views, R.id.widget_left_level, R.string.widget_left,
-                selected ? prefs.getInt("left", -1) : -1);
-        setLevel(context, views, R.id.widget_right_level, R.string.widget_right,
-                selected ? prefs.getInt("right", -1) : -1);
-        setLevel(context, views, R.id.widget_case_level, R.string.widget_case,
-                selected ? prefs.getInt("case", -1) : -1);
+        boolean active = !prefs.getString("address", "").isEmpty() && !prefs.getBoolean("stale", false);
+        int left = active ? prefs.getInt("left", -1) : -1;
+        int right = active ? prefs.getInt("right", -1) : -1;
+        int box = active ? prefs.getInt("case", -1) : -1;
 
-        views.setTextViewText(R.id.widget_time, formatFooter(context, prefs, selected));
+        int fg = context.getColor(R.color.widget_fg);
+        int track = context.getColor(R.color.widget_ring_track);
+        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.battery_widget);
+
+        setSlot(context, views, R.id.widget_left_ring, R.id.widget_left_level, R.string.widget_left, left, fg, track);
+        setSlot(context, views, R.id.widget_right_ring, R.id.widget_right_level, R.string.widget_right, right, fg, track);
+        setSlot(context, views, R.id.widget_case_ring, R.id.widget_case_level, R.string.widget_case, box, fg, track);
 
         Intent open = new Intent(context, MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
@@ -51,31 +55,15 @@ public final class BatteryWidget extends AppWidgetProvider {
         return views;
     }
 
-    private static String formatFooter(Context context, SharedPreferences prefs, boolean selected) {
-        if (!selected) return context.getString(R.string.widget_choose);
-        long savedTime = prefs.getLong("time", 0);
-        boolean stale = prefs.getBoolean("stale", false);
-        String rawStatus = prefs.getString("status", "");
-        if (savedTime > 0) {
-            Date readAt = new Date(savedTime);
-            String timestamp = DateUtils.isToday(savedTime)
-                    ? DateFormat.getTimeFormat(context).format(readAt)
-                    : DateFormat.getDateFormat(context).format(readAt)
-                            + " " + DateFormat.getTimeFormat(context).format(readAt);
-            if (stale && !rawStatus.isEmpty()) {
-                return timestamp + " · " + rawStatus;
-            }
-            return context.getString(R.string.widget_last_read, timestamp);
-        }
-        return rawStatus.isEmpty() ? context.getString(R.string.widget_unread) : rawStatus;
-    }
-
-    private static void setLevel(Context context, RemoteViews views, int viewId, int labelId, int value) {
+    private static void setSlot(Context context, RemoteViews views, int ringId, int textId,
+                                int labelId, int value, int fg, int track) {
         boolean known = value >= 0 && value <= 100;
+        views.setImageViewBitmap(ringId,
+                BatteryRingBitmap.create(context, known ? value : -1, 52, fg, track, 0.105f, 0.105f));
         String text = known ? value + "%" : context.getString(R.string.widget_unknown);
-        views.setTextViewText(viewId, text);
+        views.setTextViewText(textId, text);
         String spoken = known ? text : context.getString(R.string.widget_unread);
-        views.setContentDescription(viewId,
+        views.setContentDescription(textId,
                 context.getString(R.string.widget_battery_a11y, context.getString(labelId), spoken));
     }
 }

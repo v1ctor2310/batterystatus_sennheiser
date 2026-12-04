@@ -41,14 +41,14 @@ public final class AlertSmoke {
         expect(Store.prefs(context).getInt("alerted", -1) == (BatteryPolicy.LEFT | BatteryPolicy.CASE),
                 "Only the two low components should be latched");
 
-        // Disconnection/BT off failure keeps the last valid levels and time intact.
+        // Disconnection/BT off clears displayed levels to - (-1) while retaining alert latches.
         SharedPreferences prefs = Store.prefs(context);
-        long savedTime = prefs.getLong("time", 0);
-        BatteryReadings.recordFailure(context, "Disconnected");
-        expect(prefs.getInt("left", -1) == 29 && prefs.getInt("right", -1) == 30
-                && prefs.getInt("case", -1) == 10, "Levels must remain preserved on disconnect");
-        expect(prefs.getLong("time", 0) == savedTime, "Timestamp preserved on failure");
-        expect(prefs.getBoolean("stale", false), "Stale flag set on failure");
+        BatteryReadings.clearOnDisconnect(context, "Disconnected");
+        expect(prefs.getInt("left", 0) == -1 && prefs.getInt("right", 0) == -1
+                && prefs.getInt("case", 0) == -1, "Levels cleared to - on disconnect");
+        expect(prefs.getInt("alerted", 0) == (BatteryPolicy.LEFT | BatteryPolicy.CASE),
+                "Alert latch retained across disconnect");
+        expect(prefs.getBoolean("stale", false), "Stale flag set on disconnect");
 
         manager.cancel(BatteryReadings.ALERT_ID);
         awaitAlert(manager, null, 30);
@@ -58,7 +58,6 @@ public final class AlertSmoke {
         expect(findAlert(manager) == null, "Repeated low reading reposted dismissed notification");
 
         BatteryReadings.record(context, 80, 80, 40, "fixture");
-        // Changing threshold evaluates immediately against cached levels without waiting for a new BT read.
         Store.setThreshold(context, 45);
         awaitAlert(manager, "Case 40%", 45);
         Store.setThreshold(context, 40);

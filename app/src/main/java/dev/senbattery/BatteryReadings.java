@@ -12,7 +12,7 @@ import android.service.notification.StatusBarNotification;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Applies a single device reading to the alert notification, preferences and widget. */
+/** Applies device readings to alert notifications, preferences, and widget. */
 final class BatteryReadings {
     static final int ALERT_ID = 2;
     private static final String ALERTS = "battery_alerts";
@@ -45,13 +45,19 @@ final class BatteryReadings {
         BatteryWidget.updateAll(context);
     }
 
-    /** Preserves the last valid battery levels when the headset is sleeping, disconnected, or BT is off. */
-    static void recordFailure(Context context, String status) {
-        Store.prefs(context).edit().putString("status", status).putBoolean("stale", true).apply();
+    /** Clears displayed percentages to '-' when disconnected while keeping alert latches intact. */
+    static void clearOnDisconnect(Context context, String status) {
+        Store.prefs(context).edit()
+                .putInt("left", -1)
+                .putInt("right", -1)
+                .putInt("case", -1)
+                .putString("status", status)
+                .putBoolean("stale", true)
+                .apply();
         BatteryWidget.updateAll(context);
     }
 
-    /** Re-evaluates low-battery alerts against cached readings after the threshold changes. */
+    /** Re-evaluates low-battery alerts against current live readings after threshold changes. */
     static void reevaluate(Context context) {
         SharedPreferences p = Store.prefs(context);
         if (p.getString("address", "").isEmpty()) return;

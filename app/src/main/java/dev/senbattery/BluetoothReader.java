@@ -25,7 +25,7 @@ public final class BluetoothReader {
     public interface Callback {
         /**
          * Called on the main thread.
-         * When received is false, the connection or protocol failed and stored levels should be kept.
+         * When received is false, the device is disconnected or unreachable.
          * When received is true, -1 indicates the device did not report that component.
          */
         void onResult(boolean received, int left, int right, int caseLevel, String status);
@@ -44,11 +44,11 @@ public final class BluetoothReader {
         this.callback = callback;
     }
 
-    public static BluetoothReader read(Context context, BluetoothDevice device, Callback callback) {
+    public static BluetoothReader read(Context context, BluetoothDevice device, int timeoutSeconds, Callback callback) {
         BluetoothReader reader = new BluetoothReader(callback);
         Context app = context.getApplicationContext();
         reader.timeout = TIMER.schedule(() -> reader.fail("No response"),
-                15, TimeUnit.SECONDS);
+                Math.max(3, timeoutSeconds), TimeUnit.SECONDS);
         new Thread(() -> reader.run(app, device), "Sen battery Bluetooth").start();
         return reader;
     }
@@ -74,7 +74,7 @@ public final class BluetoothReader {
             BluetoothSocket connected = openConnectedSocket(device);
             try {
                 int[] levels = GaiaBattery.query(connected.getInputStream(), connected.getOutputStream());
-                String status = "Updated";
+                String status = "Connected";
                 if (levels[0] < 0 && levels[1] < 0 && levels[2] < 0) {
                     status = "No battery data";
                 } else if (levels[0] < 0 || levels[1] < 0 || levels[2] < 0) {
@@ -154,10 +154,9 @@ public final class BluetoothReader {
         if (closing == null) return;
         CLOSER.execute(() -> {
             try {
-                // BluetoothSocket.close can block on Samsung drivers; never run it on main/timer threads.
                 closing.close();
             } catch (IOException ignored) {
-                // The radio may have already closed it.
+                // Radio may already be closed.
             }
         });
     }

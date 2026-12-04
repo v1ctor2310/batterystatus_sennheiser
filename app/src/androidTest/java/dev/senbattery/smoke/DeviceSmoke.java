@@ -3,7 +3,6 @@ package dev.senbattery.smoke;
 import android.app.Activity;
 import android.app.Instrumentation;
 import android.app.NotificationManager;
-import android.service.notification.StatusBarNotification;
 import android.appwidget.AppWidgetHost;
 import android.appwidget.AppWidgetHostView;
 import android.appwidget.AppWidgetManager;
@@ -15,6 +14,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.service.notification.StatusBarNotification;
 import android.view.View;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.SeekBar;
@@ -23,7 +23,7 @@ import android.widget.TextView;
 import dev.senbattery.AlertSmoke;
 import dev.senbattery.BatteryWidget;
 import dev.senbattery.MainActivity;
-import dev.senbattery.MonitorService;
+import dev.senbattery.MonitorScheduler;
 import dev.senbattery.R;
 import dev.senbattery.Store;
 
@@ -119,7 +119,6 @@ public final class DeviceSmoke extends Instrumentation {
         expect(main(() -> screen.findViewById(R.id.minimize_app) != null), "Minimize button visible");
         denyPermission(R.id.choose_device, "connect");
         denyPermission(R.id.alert_permissions, "notifications");
-        expect(!Store.prefs(context).getBoolean("monitoring", false), "Unexpected monitoring after denial");
         AlertSmoke.checkDenied(context);
     }
 
@@ -152,26 +151,22 @@ public final class DeviceSmoke extends Instrumentation {
             main(() -> { host.startListening(); return null; });
             AppWidgetHostView widget = main(() -> host.createView(screen, id, manager.getAppWidgetInfo(id)));
             BatteryWidget.updateAll(context);
-            await("Initial unknown widget levels", () -> widgetLevels(widget, "—", "—", "—"));
+            await("Initial disconnected widget levels", () -> widgetLevels(widget, "-", "-", "-"));
             Store.select(context, "02:00:00:00:00:01", "Smoke fixture");
-            AlertSmoke.recordFixture(context, 29, 80, -1, "Updated");
-            await("Distinct fixture levels on bound widget", () -> widgetLevels(widget, "29%", "80%", "—"));
+            AlertSmoke.recordFixture(context, 29, 80, -1, "Connected");
+            await("Distinct fixture levels on bound widget", () -> widgetLevels(widget, "29%", "80%", "-"));
 
-            BluetoothAdapter adapter = context.getSystemService(BluetoothManager.class).getAdapter();
-            expect(adapter != null && !adapter.isEnabled(), "Expected disabled Bluetooth on emulator");
-            MonitorService.start(screen, true);
-            await("Foreground monitor reports Bluetooth disabled", () -> prefs.getBoolean("monitoring", false)
-                    && prefs.getString("status", "").contains("BT off"));
-            await("Widget preserves last readings and shows Bluetooth status",
-                    () -> widgetLevels(widget, "29%", "80%", "—")
-                            && widgetFooterContains(widget, "BT off"));
             NotificationManager notifications = context.getSystemService(NotificationManager.class);
             expect(notifications.getNotificationChannel("battery_alerts") != null, "Charge alert channel");
             await("Charge alert triggered at 29% < 42%", () -> hasNotification(notifications, 2));
-            await("Foreground notification", () -> hasNotification(notifications, 1));
-            MonitorService.stop(screen);
-            await("Monitor notification removed", () -> !hasNotification(notifications, 1));
-            expect(hasNotification(notifications, 2), "Stopping monitor must keep unread low-battery alert");
+            expect(!hasNotification(notifications, 1), "No persistent monitoring notification");
+
+            BluetoothAdapter adapter = context.getSystemService(BluetoothManager.class).getAdapter();
+            expect(adapter != null && !adapter.isEnabled(), "Expected disabled Bluetooth on emulator");
+            main(() -> { MonitorScheduler.refreshFromUi(screen); return null; });
+            await("Widget shows - when Bluetooth is off", () -> widgetLevels(widget, "-", "-", "-")
+                    && prefs.getString("status", "").contains("BT off"));
+            expect(!hasNotification(notifications, 1), "Still no persistent monitoring notification");
         } finally {
             main(() -> { host.stopListening(); return null; });
             host.deleteHost();
@@ -194,12 +189,5 @@ public final class DeviceSmoke extends Instrumentation {
             if (sbn.getId() == id) return true;
         }
         return false;
-    }
-
-    private boolean widgetFooterContains(AppWidgetHostView view, String expected) {
-        return main(() -> {
-            TextView footer = view.findViewById(R.id.widget_time);
-            return footer != null && footer.getText() != null && footer.getText().toString().contains(expected);
-        });
     }
 }

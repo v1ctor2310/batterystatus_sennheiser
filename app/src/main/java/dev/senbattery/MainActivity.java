@@ -31,17 +31,15 @@ import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
-import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import java.text.DateFormat;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
@@ -50,10 +48,10 @@ public final class MainActivity extends Activity implements SharedPreferences.On
     private static final int REQUEST_NOTIFICATIONS = 2;
     private static final int SELECT = 1;
     private static final int REFRESH = 2;
-    private static final int MONITOR = 3;
-    private static final int ALERTS_ONLY = 4;
+    private static final int ALERTS_ONLY = 3;
     private static final long AUTO_REFRESH_COOLDOWN_MS = 15_000L;
 
+    private final ImageView[] rings = new ImageView[3];
     private final TextView[] levels = new TextView[3];
     private static final String[] KEYS = {"left", "right", "case"};
     private static final String[] LABELS = {"Left", "Right", "Case"};
@@ -63,7 +61,7 @@ public final class MainActivity extends Activity implements SharedPreferences.On
         if (!prefs().getString("address", "").isEmpty() && hasConnect()) {
             try {
                 BluetoothAdapter adapter = adapter();
-                if (adapter != null && adapter.isEnabled()) startReading(false, false);
+                if (adapter != null && adapter.isEnabled()) MonitorScheduler.refreshFromUi(this);
             } catch (SecurityException ignored) {
                 render();
             }
@@ -74,7 +72,6 @@ public final class MainActivity extends Activity implements SharedPreferences.On
     private boolean dragging;
     private long lastAutoRefreshMs;
     private SeekBar slider;
-    private Switch monitor;
     private Button alertSettings;
     private Button batteryFix;
     private AlertDialog activeDialog;
@@ -86,7 +83,6 @@ public final class MainActivity extends Activity implements SharedPreferences.On
         if (state != null) pending = state.getInt("pending_action");
         buildBatteryCells();
         slider = findViewById(R.id.threshold_slider);
-        monitor = findViewById(R.id.monitor_switch);
         alertSettings = findViewById(R.id.alert_permissions);
         batteryFix = findViewById(R.id.battery_restriction_fix);
         findViewById(R.id.pin_widget).setOnClickListener(v -> pinWidget());
@@ -97,16 +93,6 @@ public final class MainActivity extends Activity implements SharedPreferences.On
         findViewById(R.id.threshold_plus).setOnClickListener(v -> stepThreshold(1));
         alertSettings.setOnClickListener(v -> requestNotifications(ALERTS_ONLY));
         batteryFix.setOnClickListener(v -> openAppDetails());
-        monitor.setOnCheckedChangeListener((v, checked) -> {
-            if (rendering) return;
-            if (checked) {
-                render();
-                requestAction(MONITOR);
-            } else {
-                MonitorService.stop(this);
-                render();
-            }
-        });
         slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
                 int clamped = Math.max(1, Math.min(100, progress));
@@ -184,12 +170,10 @@ public final class MainActivity extends Activity implements SharedPreferences.On
         if (selected && hasConnect()) {
             try {
                 BluetoothAdapter adapter = adapter();
-                if (prefs().getBoolean("monitoring", false) && !MonitorService.isRunning()) {
-                    startReading(true, false);
-                } else if (adapter != null && adapter.isEnabled()
+                if (adapter != null && adapter.isEnabled()
                         && System.currentTimeMillis() - lastAutoRefreshMs > AUTO_REFRESH_COOLDOWN_MS) {
                     lastAutoRefreshMs = System.currentTimeMillis();
-                    startReading(false, false);
+                    MonitorScheduler.refreshFromUi(this);
                 }
             } catch (SecurityException ignored) {
                 render();
@@ -227,21 +211,34 @@ public final class MainActivity extends Activity implements SharedPreferences.On
             column.setOrientation(LinearLayout.VERTICAL);
             column.setGravity(Gravity.CENTER_HORIZONTAL);
             column.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+
+            FrameLayout ringFrame = new FrameLayout(this);
+            ImageView ring = new ImageView(this);
+            ring.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            ringFrame.addView(ring, new FrameLayout.LayoutParams(-1, -1));
+
             ImageView icon = new ImageView(this);
             icon.setImageResource(icons[i]);
             icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            column.addView(icon, new LinearLayout.LayoutParams(dp(40), dp(40)));
-            TextView percent = cellText(32);
+            FrameLayout.LayoutParams iconLp = new FrameLayout.LayoutParams(dp(28), dp(28));
+            iconLp.gravity = Gravity.CENTER;
+            ringFrame.addView(icon, iconLp);
+
+            column.addView(ringFrame, new LinearLayout.LayoutParams(dp(64), dp(64)));
+
+            TextView percent = cellText(24);
             percent.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
             percent.setMaxLines(1);
-            percent.setAutoSizeTextTypeUniformWithConfiguration(16, 32, 1, TypedValue.COMPLEX_UNIT_SP);
+            percent.setAutoSizeTextTypeUniformWithConfiguration(16, 24, 1, TypedValue.COMPLEX_UNIT_SP);
             LinearLayout.LayoutParams valueSize = new LinearLayout.LayoutParams(-1, -2);
             valueSize.topMargin = dp(8);
-            percent.setMinHeight(dp(40));
             column.addView(percent, valueSize);
-            TextView caption = cellText(14);
+
+            TextView caption = cellText(13);
             caption.setText(LABELS[i]);
             column.addView(caption);
+
+            rings[i] = ring;
             levels[i] = percent;
             row.addView(column, new LinearLayout.LayoutParams(0, -2, 1));
         }
@@ -262,23 +259,21 @@ public final class MainActivity extends Activity implements SharedPreferences.On
         SharedPreferences data = prefs();
         rendering = true;
         boolean selected = !data.getString("address", "").isEmpty();
+        boolean stale = data.getBoolean("stale", false);
         String name = data.getString("name", "");
         setText(R.id.device_name, selected ? (name.isEmpty() ? "Selected" : name) : "No device");
         for (int i = 0; i < levels.length; i++) {
             int value = data.getInt(KEYS[i], -1);
-            boolean known = selected && value >= 0 && value <= 100;
-            levels[i].setText(known ? value + "%" : "—");
-            ((View) levels[i].getParent()).setContentDescription(
-                    LABELS[i] + ", " + (known ? value + " percent" : "no data"));
+            boolean known = selected && !stale && value >= 0 && value <= 100;
+            rings[i].setImageBitmap(BatteryRingBitmap.create(
+                    this, known ? value : -1, 64, Color.WHITE, Color.WHITE, 0.025f, 0.09f));
+            levels[i].setText(known ? value + "%" : "-");
+            ((View) levels[i].getParent().getParent()).setContentDescription(
+                    LABELS[i] + ", " + (known ? value + " percent" : "disconnected"));
         }
         String status = data.getString("status", "");
-        setText(R.id.reading_status, selected ? (status.isEmpty() ? "No data" : status)
+        setText(R.id.reading_status, selected ? (status.isEmpty() ? "Disconnected" : status)
                 : "Pair Momentum TW3 in Bluetooth.");
-        long time = data.getLong("time", 0);
-        TextView date = findViewById(R.id.reading_time);
-        date.setVisibility(selected && time > 0 ? View.VISIBLE : View.GONE);
-        if (time > 0) date.setText(getString(R.string.last_read_at, DateFormat.getDateTimeInstance(
-                DateFormat.SHORT, DateFormat.SHORT).format(new Date(time))));
         Button read = findViewById(R.id.refresh);
         read.setEnabled(selected);
         if (!dragging) {
@@ -286,7 +281,6 @@ public final class MainActivity extends Activity implements SharedPreferences.On
             slider.setProgress(threshold);
             setText(R.id.threshold_value, threshold + "%");
         }
-        monitor.setChecked(data.getBoolean("monitoring", false));
         alertSettings.setVisibility(alertsAvailable() ? View.GONE : View.VISIBLE);
         batteryFix.setVisibility(isBackgroundRestricted() ? View.VISIBLE : View.GONE);
         rendering = false;
@@ -343,21 +337,19 @@ public final class MainActivity extends Activity implements SharedPreferences.On
                         .setNeutralButton("Close", null).setPositiveButton("Bluetooth",
                                 (d, w) -> open(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS))));
             } else if (action == SELECT) {
-                chooseDevice(false);
+                chooseDevice();
             } else if (prefs().getString("address", "").isEmpty()) {
                 message("Select earbuds first");
-                chooseDevice(action == MONITOR);
-            } else if (action == MONITOR) {
-                requestNotifications(MONITOR);
+                chooseDevice();
             } else {
-                startReading(false, true);
+                MonitorScheduler.refreshFromUi(this);
             }
         } catch (SecurityException e) {
             message("Bluetooth permission required");
         }
     }
 
-    private void chooseDevice(boolean startMonitoringAfterChoice) throws SecurityException {
+    private void chooseDevice() throws SecurityException {
         if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)
                 != PackageManager.PERMISSION_GRANTED) throw new SecurityException();
         List<BluetoothDevice> bonded = new ArrayList<>(adapter().getBondedDevices());
@@ -378,11 +370,10 @@ public final class MainActivity extends Activity implements SharedPreferences.On
                     BluetoothDevice device = bonded.get(index);
                     String address = device.getAddress();
                     if (!address.equals(prefs().getString("address", ""))) {
-                        MonitorService.stop(this);
+                        MonitorScheduler.cancel(this);
                         Store.select(this, address, deviceLabel(device));
                     }
-                    if (startMonitoringAfterChoice) requestNotifications(MONITOR);
-                    else startReading(false, true);
+                    requestNotifications(REFRESH);
                 } catch (SecurityException e) {
                     message("Nearby devices permission required");
                 }
@@ -419,14 +410,6 @@ public final class MainActivity extends Activity implements SharedPreferences.On
         return name == null || name.trim().isEmpty() ? "Bluetooth device" : name;
     }
 
-    private void startReading(boolean continuous, boolean manual) {
-        try {
-            MonitorService.start(this, continuous, manual);
-        } catch (SecurityException | IllegalStateException e) {
-            message("Cannot start reading");
-        }
-    }
-
     private void requestNotifications(int action) {
         if (needsNotificationPermission()) {
             if (!previouslyDenied("notifications") || shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) {
@@ -435,10 +418,9 @@ public final class MainActivity extends Activity implements SharedPreferences.On
                 return;
             }
         }
-        if (action == MONITOR) startReading(true, true);
-        if (!alertsAvailable()) {
-            if (action == ALERTS_ONLY) openNotificationSettings();
-            else message("Enable notifications for low-battery alerts");
+        if (action == REFRESH) MonitorScheduler.refreshFromUi(this);
+        if (!alertsAvailable() && action == ALERTS_ONLY) {
+            openNotificationSettings();
         }
     }
 
@@ -458,7 +440,7 @@ public final class MainActivity extends Activity implements SharedPreferences.On
             else if (action != 0) requestAction(action);
         } else if (request == REQUEST_NOTIFICATIONS) {
             getPreferences(Context.MODE_PRIVATE).edit().putBoolean("notifications", denied).apply();
-            if (action == MONITOR) startReading(true, true);
+            if (action == REFRESH) MonitorScheduler.refreshFromUi(this);
             if (denied) message("Notifications needed for low-battery alerts");
             render();
         }

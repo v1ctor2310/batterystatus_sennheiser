@@ -52,7 +52,7 @@
             style="@style/SenHeading"
             android:layout_marginTop="24dp"
             android:text="@string/battery_levels"
-            android:textSize="40sp" />
+            android:textSize="38sp" />
         <TextView
             style="@style/SenText"
             android:id="@+id/device_name"
@@ -63,7 +63,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="22dp"
-            android:layout_marginBottom="20dp"
+            android:layout_marginBottom="16dp"
             android:baselineAligned="false"
             android:orientation="horizontal" />
 
@@ -72,10 +72,6 @@
             android:id="@+id/reading_status"
             android:layout_width="match_parent"
             android:accessibilityLiveRegion="polite" />
-        <TextView
-            style="@style/SenText"
-            android:id="@+id/reading_time"
-            android:layout_marginTop="5dp" />
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -128,7 +124,7 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+            android:layout_marginTop="12dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
             <Button
@@ -157,25 +153,10 @@
                 android:contentDescription="@string/threshold_increase_a11y" />
         </LinearLayout>
 
-        <Switch
-            android:id="@+id/monitor_switch"
-            style="@style/SenHeading"
-            android:layout_width="match_parent"
-            android:layout_marginTop="10dp"
-            android:minHeight="48dp"
-            android:switchPadding="12dp"
-            android:track="@drawable/sen_switch_track"
-            android:thumb="@drawable/sen_switch_thumb"
-            android:text="@string/monitor" />
-        <TextView
-            style="@style/SenText"
-            android:layout_width="match_parent"
-            android:layout_marginTop="2dp"
-            android:text="@string/monitor_description" />
         <Button
             android:id="@+id/alert_permissions"
             style="@style/SenButton"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="16dp"
             android:text="@string/enable_alerts" />
         <Button
             android:id="@+id/battery_restriction_fix"
