@@ -2,6 +2,7 @@ package dev.senbattery;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.app.AlertDialog;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -22,10 +23,13 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.ParcelUuid;
 import android.provider.Settings;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -39,6 +43,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 
 public final class MainActivity extends Activity implements SharedPreferences.OnSharedPreferenceChangeListener {
     private static final int REQUEST_CONNECT = 1;
@@ -47,6 +52,7 @@ public final class MainActivity extends Activity implements SharedPreferences.On
     private static final int REFRESH = 2;
     private static final int MONITOR = 3;
     private static final int ALERTS_ONLY = 4;
+    private static final long AUTO_REFRESH_COOLDOWN_MS = 15_000L;
 
     private final TextView[] levels = new TextView[3];
     private static final String[] KEYS = {"left", "right", "case"};
@@ -57,7 +63,7 @@ public final class MainActivity extends Activity implements SharedPreferences.On
         if (!prefs().getString("address", "").isEmpty() && hasConnect()) {
             try {
                 BluetoothAdapter adapter = adapter();
-                if (adapter != null && adapter.isEnabled()) startReading(false);
+                if (adapter != null && adapter.isEnabled()) startReading(false, false);
             } catch (SecurityException ignored) {
                 render();
             }
@@ -66,22 +72,31 @@ public final class MainActivity extends Activity implements SharedPreferences.On
     private int pending;
     private boolean rendering;
     private boolean dragging;
+    private long lastAutoRefreshMs;
     private SeekBar slider;
     private Switch monitor;
     private Button alertSettings;
+    private Button batteryFix;
+    private AlertDialog activeDialog;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         setContentView(R.layout.activity_main);
+        applySystemBars();
         if (state != null) pending = state.getInt("pending_action");
         buildBatteryCells();
         slider = findViewById(R.id.threshold_slider);
         monitor = findViewById(R.id.monitor_switch);
         alertSettings = findViewById(R.id.alert_permissions);
+        batteryFix = findViewById(R.id.battery_restriction_fix);
         findViewById(R.id.pin_widget).setOnClickListener(v -> pinWidget());
+        findViewById(R.id.minimize_app).setOnClickListener(v -> moveTaskToBack(true));
         findViewById(R.id.choose_device).setOnClickListener(v -> requestAction(SELECT));
         findViewById(R.id.refresh).setOnClickListener(v -> requestAction(REFRESH));
+        findViewById(R.id.threshold_minus).setOnClickListener(v -> stepThreshold(-1));
+        findViewById(R.id.threshold_plus).setOnClickListener(v -> stepThreshold(1));
         alertSettings.setOnClickListener(v -> requestNotifications(ALERTS_ONLY));
+        batteryFix.setOnClickListener(v -> openAppDetails());
         monitor.setOnCheckedChangeListener((v, checked) -> {
             if (rendering) return;
             if (checked) {
@@ -94,21 +109,68 @@ public final class MainActivity extends Activity implements SharedPreferences.On
         });
         slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
-                setText(R.id.threshold_value, progress + "%");
-                if (fromUser && !dragging) saveThreshold(progress);
+                int clamped = Math.max(1, Math.min(100, progress));
+                setText(R.id.threshold_value, clamped + "%");
+                if (fromUser && !dragging) saveThreshold(clamped);
             }
             @Override public void onStartTrackingTouch(SeekBar bar) { dragging = true; }
             @Override public void onStopTrackingTouch(SeekBar bar) {
                 dragging = false;
-                saveThreshold(bar.getProgress());
+                saveThreshold(Math.max(1, Math.min(100, bar.getProgress())));
             }
         });
     }
 
+    @SuppressWarnings("deprecation")
+    private void applySystemBars() {
+        View screenRoot = findViewById(R.id.screen);
+        final int baseLeft = screenRoot.getPaddingLeft();
+        final int baseTop = screenRoot.getPaddingTop();
+        final int baseRight = screenRoot.getPaddingRight();
+        final int baseBottom = screenRoot.getPaddingBottom();
+        screenRoot.setOnApplyWindowInsetsListener((v, insets) -> {
+            int left;
+            int top;
+            int right;
+            int bottom;
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars());
+                left = bars.left;
+                top = bars.top;
+                right = bars.right;
+                bottom = bars.bottom;
+            } else {
+                left = insets.getSystemWindowInsetLeft();
+                top = insets.getSystemWindowInsetTop();
+                right = insets.getSystemWindowInsetRight();
+                bottom = insets.getSystemWindowInsetBottom();
+            }
+            v.setPadding(baseLeft + left, baseTop + top, baseRight + right, baseBottom + bottom);
+            return insets;
+        });
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController controller = getWindow().getInsetsController();
+            if (controller != null) {
+                controller.setSystemBarsAppearance(0,
+                        WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                                | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
+            }
+        }
+    }
+
     private SharedPreferences prefs() { return Store.prefs(this); }
 
+    private void stepThreshold(int delta) {
+        int current = prefs().getInt("threshold", BatteryPolicy.DEFAULT_THRESHOLD);
+        int next = Math.max(1, Math.min(100, current + delta));
+        if (next == current) return;
+        slider.setProgress(next);
+        setText(R.id.threshold_value, next + "%");
+        saveThreshold(next);
+    }
+
     private void saveThreshold(int level) {
-        if (prefs().getInt("threshold", 30) == level) return;
+        if (prefs().getInt("threshold", BatteryPolicy.DEFAULT_THRESHOLD) == level) return;
         Store.setThreshold(this, level);
         handler.removeCallbacks(refreshAfterThreshold);
         handler.postDelayed(refreshAfterThreshold, 450);
@@ -118,8 +180,20 @@ public final class MainActivity extends Activity implements SharedPreferences.On
         super.onResume();
         prefs().registerOnSharedPreferenceChangeListener(this);
         render();
-        if (prefs().getBoolean("monitoring", false) && hasConnect() && !MonitorService.isRunning()) {
-            startReading(true);
+        boolean selected = !prefs().getString("address", "").isEmpty();
+        if (selected && hasConnect()) {
+            try {
+                BluetoothAdapter adapter = adapter();
+                if (prefs().getBoolean("monitoring", false) && !MonitorService.isRunning()) {
+                    startReading(true, false);
+                } else if (adapter != null && adapter.isEnabled()
+                        && System.currentTimeMillis() - lastAutoRefreshMs > AUTO_REFRESH_COOLDOWN_MS) {
+                    lastAutoRefreshMs = System.currentTimeMillis();
+                    startReading(false, false);
+                }
+            } catch (SecurityException ignored) {
+                render();
+            }
         }
     }
 
@@ -128,6 +202,11 @@ public final class MainActivity extends Activity implements SharedPreferences.On
         handler.removeCallbacks(repaint);
         handler.removeCallbacks(refreshAfterThreshold);
         super.onPause();
+    }
+
+    @Override protected void onDestroy() {
+        dismissDialog();
+        super.onDestroy();
     }
 
     @Override protected void onSaveInstanceState(Bundle out) {
@@ -202,15 +281,21 @@ public final class MainActivity extends Activity implements SharedPreferences.On
                 DateFormat.SHORT, DateFormat.SHORT).format(new Date(time))));
         Button read = findViewById(R.id.refresh);
         read.setEnabled(selected);
-        read.setAlpha(selected ? 1f : 0.55f);
         if (!dragging) {
-            int threshold = data.getInt("threshold", 30);
+            int threshold = data.getInt("threshold", BatteryPolicy.DEFAULT_THRESHOLD);
             slider.setProgress(threshold);
             setText(R.id.threshold_value, threshold + "%");
         }
         monitor.setChecked(data.getBoolean("monitoring", false));
         alertSettings.setVisibility(alertsAvailable() ? View.GONE : View.VISIBLE);
+        batteryFix.setVisibility(isBackgroundRestricted() ? View.VISIBLE : View.GONE);
         rendering = false;
+    }
+
+    private boolean isBackgroundRestricted() {
+        if (Build.VERSION.SDK_INT < 28) return false;
+        ActivityManager am = getSystemService(ActivityManager.class);
+        return am != null && am.isBackgroundRestricted();
     }
 
     private void setText(int id, String value) { ((TextView) findViewById(id)).setText(value); }
@@ -253,10 +338,10 @@ public final class MainActivity extends Activity implements SharedPreferences.On
         }
         try {
             if (!adapter().isEnabled()) {
-                new AlertDialog.Builder(this).setTitle("Bluetooth đang tắt")
+                showDialog(new AlertDialog.Builder(this).setTitle("Bluetooth đang tắt")
                         .setMessage("Bật Bluetooth và kết nối Momentum TW3 rồi thử đọc lại.")
                         .setNeutralButton("Đóng", null).setPositiveButton("Mở Bluetooth",
-                                (d, w) -> open(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS))).show();
+                                (d, w) -> open(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS))));
             } else if (action == SELECT) {
                 chooseDevice(false);
             } else if (prefs().getString("address", "").isEmpty()) {
@@ -265,7 +350,7 @@ public final class MainActivity extends Activity implements SharedPreferences.On
             } else if (action == MONITOR) {
                 requestNotifications(MONITOR);
             } else {
-                startReading(false);
+                startReading(false, true);
             }
         } catch (SecurityException e) {
             message("Quyền Bluetooth vừa thay đổi. Hãy cấp quyền rồi thử lại.");
@@ -276,7 +361,8 @@ public final class MainActivity extends Activity implements SharedPreferences.On
         if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)
                 != PackageManager.PERMISSION_GRANTED) throw new SecurityException();
         List<BluetoothDevice> bonded = new ArrayList<>(adapter().getBondedDevices());
-        bonded.sort(Comparator.comparing(this::deviceLabel, String.CASE_INSENSITIVE_ORDER)
+        bonded.sort(Comparator.comparing((BluetoothDevice d) -> !isLikelySennheiser(d))
+                .thenComparing(this::deviceLabel, String.CASE_INSENSITIVE_ORDER)
                 .thenComparing(BluetoothDevice::getAddress));
         AlertDialog.Builder dialog = new AlertDialog.Builder(this).setTitle("Tai nghe đã ghép đôi")
                 .setNegativeButton("Đóng", null)
@@ -296,13 +382,31 @@ public final class MainActivity extends Activity implements SharedPreferences.On
                         Store.select(this, address, deviceLabel(device));
                     }
                     if (startMonitoringAfterChoice) requestNotifications(MONITOR);
-                    else startReading(false);
+                    else startReading(false, true);
                 } catch (SecurityException e) {
                     message("Cần cấp quyền Thiết bị ở gần để chọn tai nghe.");
                 }
             });
         }
-        dialog.show();
+        showDialog(dialog);
+    }
+
+    private boolean isLikelySennheiser(BluetoothDevice device) {
+        String lower = deviceLabel(device).toLowerCase(Locale.ROOT);
+        if (lower.contains("momentum") || lower.contains("mtw3") || lower.contains("sennheiser")) {
+            return true;
+        }
+        try {
+            ParcelUuid[] uuids = device.getUuids();
+            if (uuids != null) {
+                for (ParcelUuid uuid : uuids) {
+                    if (BluetoothReader.SERVICE.equals(uuid.getUuid())) return true;
+                }
+            }
+        } catch (SecurityException ignored) {
+            return false;
+        }
+        return false;
     }
 
     private String deviceLabel(BluetoothDevice device) {
@@ -315,9 +419,9 @@ public final class MainActivity extends Activity implements SharedPreferences.On
         return name == null || name.trim().isEmpty() ? "Thiết bị Bluetooth" : name;
     }
 
-    private void startReading(boolean continuous) {
+    private void startReading(boolean continuous, boolean manual) {
         try {
-            MonitorService.start(this, continuous);
+            MonitorService.start(this, continuous, manual);
         } catch (SecurityException | IllegalStateException e) {
             message("Chưa thể bắt đầu đọc pin. Hãy kiểm tra Bluetooth rồi thử lại.");
         }
@@ -331,7 +435,7 @@ public final class MainActivity extends Activity implements SharedPreferences.On
                 return;
             }
         }
-        if (action == MONITOR) startReading(true);
+        if (action == MONITOR) startReading(true, true);
         if (!alertsAvailable()) {
             if (action == ALERTS_ONLY) openNotificationSettings();
             else message("Đang theo dõi pin. Bật thông báo trong cài đặt để nhận cảnh báo.");
@@ -354,7 +458,7 @@ public final class MainActivity extends Activity implements SharedPreferences.On
             else if (action != 0) requestAction(action);
         } else if (request == REQUEST_NOTIFICATIONS) {
             getPreferences(Context.MODE_PRIVATE).edit().putBoolean("notifications", denied).apply();
-            if (action == MONITOR) startReading(true);
+            if (action == MONITOR) startReading(true, true);
             if (denied) message("Bạn vẫn xem được pin. Cần quyền thông báo để nhận cảnh báo sạc.");
             render();
         }
@@ -371,11 +475,27 @@ public final class MainActivity extends Activity implements SharedPreferences.On
         open(settings);
     }
 
+    private void openAppDetails() {
+        open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:" + getPackageName())));
+    }
+
     private void appSettings(String detail) {
-        new AlertDialog.Builder(this).setTitle("Quyền Bluetooth").setMessage(detail)
+        showDialog(new AlertDialog.Builder(this).setTitle("Quyền Bluetooth").setMessage(detail)
                 .setNegativeButton("Đóng", null).setPositiveButton("Mở cài đặt",
-                        (d, w) -> open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                Uri.parse("package:" + getPackageName())))).show();
+                        (d, w) -> openAppDetails()));
+    }
+
+    private void showDialog(AlertDialog.Builder builder) {
+        dismissDialog();
+        activeDialog = builder.show();
+    }
+
+    private void dismissDialog() {
+        if (activeDialog != null) {
+            if (activeDialog.isShowing()) activeDialog.dismiss();
+            activeDialog = null;
+        }
     }
 
     private void pinWidget() {

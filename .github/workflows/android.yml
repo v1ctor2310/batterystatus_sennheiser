@@ -31,7 +31,7 @@ jobs:
           ./scripts/test-gaia.sh
       - name: Test and build APKs
         run: ./gradlew --stacktrace :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease
-      - name: Verify test APK
+      - name: Verify debug APK
         run: '"$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/debug/app-debug.apk'
       - uses: actions/upload-artifact@v4
         with:
@@ -39,7 +39,7 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         with:
           name: release-for-signing
           path: app/build/outputs/apk/release/app-release-unsigned.apk
@@ -65,19 +65,12 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: release-for-signing
-      - name: Prepare draft release for offline signing
-        if: steps.signing.outputs.enabled == 'false'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
-          REPO: ${{ github.repository }}
+      - name: Ensure Android Build Tools 35.0.0
         run: |
-          set -eu
-          mv app-release-unsigned.apk Sen-battery-unsigned.apk
-          gh release create "$TAG" Sen-battery-unsigned.apk --repo "$REPO" --verify-tag --draft \
-            --title "Sen battery $TAG" --notes 'Awaiting maintainer signature verification before publication.'
-          echo 'Draft release prepared. Sign the APK offline, verify it and replace the unsigned asset before publishing.' >> "$GITHUB_STEP_SUMMARY"
-      - name: Sign and verify APK
+          if [[ ! -x "$ANDROID_HOME/build-tools/35.0.0/apksigner" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;35.0.0'
+          fi
+      - name: Sign and verify APK (maintainer keystore)
         if: steps.signing.outputs.enabled == 'true'
         env:
           KEYSTORE: ${{ secrets.SEN_KEYSTORE_BASE64 }}
@@ -87,25 +80,49 @@ jobs:
         run: |
           set -eu
           umask 077
-          if [[ ! -x "$ANDROID_HOME/build-tools/35.0.0/apksigner" ]]; then
-            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;35.0.0'
-          fi
           trap 'rm -f "$RUNNER_TEMP/sen-release.jks"' EXIT
           printf '%s' "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/sen-release.jks"
           tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/zipalign" -c -v 4 app-release-unsigned.apk
           "$tools/apksigner" sign --ks "$RUNNER_TEMP/sen-release.jks" --ks-key-alias "$KEY_ALIAS" \
             --ks-pass env:KEYSTORE_PASS --key-pass env:KEY_PASS --out Sen-battery.apk app-release-unsigned.apk
           "$tools/apksigner" verify --verbose --print-certs Sen-battery.apk
           sha256sum Sen-battery.apk > Sen-battery.apk.sha256
+      - name: Sign and verify APK (automated CI release key)
+        if: steps.signing.outputs.enabled == 'false'
+        run: |
+          set -eu
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/sen-ci-release.jks"' EXIT
+          PASS="senbattery-ci-release"
+          keytool -genkeypair -v -keystore "$RUNNER_TEMP/sen-ci-release.jks" \
+            -alias senbattery -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass "$PASS" -keypass "$PASS" -dname "CN=Sen battery, O=SenBattery"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/zipalign" -c -v 4 app-release-unsigned.apk
+          "$tools/apksigner" sign --ks "$RUNNER_TEMP/sen-ci-release.jks" --ks-key-alias senbattery \
+            --ks-pass "pass:$PASS" --key-pass "pass:$PASS" --out Sen-battery.apk app-release-unsigned.apk
+          "$tools/apksigner" verify --verbose --print-certs Sen-battery.apk
+          sha256sum Sen-battery.apk > Sen-battery.apk.sha256
       - name: Publish GitHub release
-        if: steps.signing.outputs.enabled == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
           REPO: ${{ github.repository }}
+          CUSTOM_KEY: ${{ steps.signing.outputs.enabled }}
         run: |
+          set -eu
+          {
+            echo "## Sen battery $TAG"
+            echo ""
+            echo "Tải **Sen-battery.apk** bên dưới và cài trực tiếp trên Android / Samsung (Android 8.0+)."
+            echo ""
+            if [ "$CUSTOM_KEY" = "false" ]; then
+              echo "> Lưu ý: Bản này được ký bằng khóa phát hành tự động của GitHub Actions (chưa cấu hình \`SEN_KEYSTORE_BASE64\`). Nếu sau này người duy trì thêm khóa riêng, hãy gỡ bản cũ trước khi cài đè."
+            fi
+          } > release-notes.md
           gh release create "$TAG" Sen-battery.apk Sen-battery.apk.sha256 \
-            --repo "$REPO" --verify-tag --title "Sen battery $TAG" --generate-notes
+            --repo "$REPO" --verify-tag --title "Sen battery $TAG" --notes-file release-notes.md
 
   device-smoke:
     if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'

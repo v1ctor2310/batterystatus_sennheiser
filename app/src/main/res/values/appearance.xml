@@ -8,9 +8,32 @@
         <item name="android:navigationBarColor">#000000</item>
         <item name="android:colorAccent">#FFFFFF</item>
         <item name="android:colorControlActivated">#FFFFFF</item>
+        <item name="android:colorControlNormal">#FFFFFF</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:textColorPrimary">#FFFFFF</item>
+        <item name="android:textColorSecondary">#FFFFFF</item>
+        <item name="android:alertDialogTheme">@style/SenDialog</item>
     </style>
+
+    <style name="SenDialog" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/dialog_surface</item>
+        <item name="android:colorBackground">#000000</item>
+        <item name="android:background">#000000</item>
+        <item name="android:colorAccent">#FFFFFF</item>
+        <item name="android:textColorPrimary">#FFFFFF</item>
+        <item name="android:textColorSecondary">#FFFFFF</item>
+        <item name="android:textColorAlertDialogListItem">#FFFFFF</item>
+        <item name="android:buttonBarPositiveButtonStyle">@style/SenDialogButton</item>
+        <item name="android:buttonBarNegativeButtonStyle">@style/SenDialogButton</item>
+        <item name="android:buttonBarNeutralButtonStyle">@style/SenDialogButton</item>
+    </style>
+
+    <style name="SenDialogButton" parent="@android:style/Widget.Material.Button.Borderless">
+        <item name="android:textColor">@color/sen_outline_text</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+
     <style name="SenText">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>
@@ -18,10 +41,12 @@
         <item name="android:textSize">14sp</item>
         <item name="android:includeFontPadding">false</item>
     </style>
+
     <style name="SenHeading" parent="SenText">
         <item name="android:textSize">21sp</item>
         <item name="android:fontFamily">sans-serif-medium</item>
     </style>
+
     <style name="SenButton" parent="@android:style/Widget.Material.Button.Borderless">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>
@@ -29,12 +54,22 @@
         <item name="android:minWidth">48dp</item>
         <item name="android:paddingLeft">14dp</item>
         <item name="android:paddingRight">14dp</item>
-        <item name="android:textColor">#FFFFFF</item>
+        <item name="android:textColor">@color/sen_outline_text</item>
         <item name="android:textAllCaps">false</item>
         <item name="android:textSize">14sp</item>
         <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:background">@drawable/sen_outline_button</item>
     </style>
+
+    <style name="SenStepButton" parent="SenButton">
+        <item name="android:layout_width">48dp</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:paddingLeft">0dp</item>
+        <item name="android:paddingRight">0dp</item>
+        <item name="android:textSize">18sp</item>
+        <item name="android:gravity">center</item>
+    </style>
+
     <style name="SenDivider">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">1dp</item>

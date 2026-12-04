@@ -1,14 +1,20 @@
 <resources>
     <string name="app_title">Sen battery</string>
     <string name="pin_widget">Thêm widget</string>
+    <string name="minimize_app">Thu nhỏ ứng dụng</string>
     <string name="battery_levels">Mức pin</string>
     <string name="choose_device">Chọn tai nghe</string>
     <string name="refresh">Đọc lại pin</string>
     <string name="threshold">Ngưỡng cảnh báo</string>
     <string name="threshold_description">Báo khi pin một trong hai tai hoặc hộp sạc xuống dưới mức này.</string>
     <string name="threshold_a11y">Ngưỡng cảnh báo pin, phần trăm</string>
+    <string name="threshold_decrease">-</string>
+    <string name="threshold_increase">+</string>
+    <string name="threshold_decrease_a11y">Giảm ngưỡng cảnh báo 1 phần trăm</string>
+    <string name="threshold_increase_a11y">Tăng ngưỡng cảnh báo 1 phần trăm</string>
     <string name="monitor">Theo dõi nền</string>
     <string name="monitor_description">Đọc pin định kỳ và cảnh báo khi bạn rời ứng dụng.</string>
     <string name="enable_alerts">Bật thông báo cảnh báo</string>
+    <string name="fix_battery_restriction">Samsung đang hạn chế nền · Mở cài đặt pin</string>
     <string name="last_read_at">Lần đọc: %1$s</string>
 </resources>

@@ -3,6 +3,7 @@ package dev.senbattery.smoke;
 import android.app.Activity;
 import android.app.Instrumentation;
 import android.app.NotificationManager;
+import android.service.notification.StatusBarNotification;
 import android.appwidget.AppWidgetHost;
 import android.appwidget.AppWidgetHostView;
 import android.appwidget.AppWidgetManager;
@@ -115,6 +116,7 @@ public final class DeviceSmoke extends Instrumentation {
         getUiAutomation().setServiceInfo(info);
         expect(text(screen.getWindow().getDecorView(), R.id.threshold_value).equals("30%"), "Default 30%");
         expect(!main(() -> screen.findViewById(R.id.refresh).isEnabled()), "Refresh before selection");
+        expect(main(() -> screen.findViewById(R.id.minimize_app) != null), "Minimize button visible");
         denyPermission(R.id.choose_device, "connect");
         denyPermission(R.id.alert_permissions, "notifications");
         expect(!Store.prefs(context).getBoolean("monitoring", false), "Unexpected monitoring after denial");
@@ -129,6 +131,12 @@ public final class DeviceSmoke extends Instrumentation {
         expect(main(() -> threshold.performAccessibilityAction(
                 AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.getId(), value)), "Set slider");
         expect(prefs.getInt("threshold", -1) == 42, "Threshold stored");
+        main(() -> screen.findViewById(R.id.threshold_minus).performClick());
+        expect(prefs.getInt("threshold", -1) == 41, "Threshold stepped down");
+        main(() -> screen.findViewById(R.id.threshold_plus).performClick());
+        expect(prefs.getInt("threshold", -1) == 42, "Threshold stepped up");
+        main(() -> { screen.recreate(); return null; });
+        waitForIdleSync();
         main(() -> { screen.finish(); return null; });
         waitForIdleSync();
         launch();
@@ -146,9 +154,7 @@ public final class DeviceSmoke extends Instrumentation {
             BatteryWidget.updateAll(context);
             await("Initial unknown widget levels", () -> widgetLevels(widget, "—", "—", "—"));
             Store.select(context, "02:00:00:00:00:01", "Smoke fixture");
-            prefs.edit().putInt("left", 29).putInt("right", 80).putInt("case", -1)
-                    .putLong("time", System.currentTimeMillis()).apply();
-            BatteryWidget.updateAll(context);
+            AlertSmoke.recordFixture(context, 29, 80, -1, "Đã cập nhật");
             await("Distinct fixture levels on bound widget", () -> widgetLevels(widget, "29%", "80%", "—"));
 
             BluetoothAdapter adapter = context.getSystemService(BluetoothManager.class).getAdapter();
@@ -156,12 +162,16 @@ public final class DeviceSmoke extends Instrumentation {
             MonitorService.start(screen, true);
             await("Foreground monitor reports Bluetooth disabled", () -> prefs.getBoolean("monitoring", false)
                     && prefs.getString("status", "").contains("Bluetooth đang tắt"));
-            await("Widget clears stale readings", () -> widgetLevels(widget, "—", "—", "—"));
+            await("Widget preserves last readings and shows Bluetooth status",
+                    () -> widgetLevels(widget, "29%", "80%", "—")
+                            && widgetFooterContains(widget, "Bluetooth tắt"));
             NotificationManager notifications = context.getSystemService(NotificationManager.class);
             expect(notifications.getNotificationChannel("battery_alerts") != null, "Charge alert channel");
-            await("Foreground notification", () -> notifications.getActiveNotifications().length > 0);
+            await("Charge alert triggered at 29% < 42%", () -> hasNotification(notifications, 2));
+            await("Foreground notification", () -> hasNotification(notifications, 1));
             MonitorService.stop(screen);
-            await("Monitor notification removed", () -> notifications.getActiveNotifications().length == 0);
+            await("Monitor notification removed", () -> !hasNotification(notifications, 1));
+            expect(hasNotification(notifications, 2), "Stopping monitor must keep unread low-battery alert");
         } finally {
             main(() -> { host.stopListening(); return null; });
             host.deleteHost();
@@ -176,6 +186,20 @@ public final class DeviceSmoke extends Instrumentation {
             TextView c = view.findViewById(R.id.widget_case_level);
             return l != null && r != null && c != null && left.contentEquals(l.getText())
                     && right.contentEquals(r.getText()) && box.contentEquals(c.getText());
+        });
+    }
+
+    private boolean hasNotification(NotificationManager notifications, int id) {
+        for (StatusBarNotification sbn : notifications.getActiveNotifications()) {
+            if (sbn.getId() == id) return true;
+        }
+        return false;
+    }
+
+    private boolean widgetFooterContains(AppWidgetHostView view, String expected) {
+        return main(() -> {
+            TextView footer = view.findViewById(R.id.widget_time);
+            return footer != null && footer.getText() != null && footer.getText().toString().contains(expected);
         });
     }
 }

@@ -27,6 +27,10 @@ public final class BatteryPolicyTest {
         Decision blocked = evaluate(30, LEFT, 35, 10, -1);
         check("notification can retry after permission granted", 30, blocked.recoveredMask,
               35, 10, -1, 0, RIGHT, RIGHT);
+        check("threshold 1 ignores 1% earbuds and warns 0% case", 1, 0, 1, 1, 0, 0, CASE, CASE);
+        check("all three recover simultaneously", 30, LEFT | RIGHT | CASE, 30, 30, 30, 0, 0, 0);
+        check("all three missing keeps all latches and low mask 0", 30, LEFT | RIGHT | CASE, -1, -1, -1,
+                LEFT | RIGHT | CASE, 0, 0);
         System.out.println(checks + " battery policy checks passed");
     }
 

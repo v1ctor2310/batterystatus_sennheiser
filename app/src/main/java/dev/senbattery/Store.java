@@ -16,12 +16,16 @@ public final class Store {
         if (address.equals(p.getString("address", ""))) return;
         int threshold = p.getInt("threshold", BatteryPolicy.DEFAULT_THRESHOLD);
         p.edit().clear().putString("address", address).putString("name", name)
-            .putInt("threshold", threshold).apply();
-        context.getSystemService(NotificationManager.class).cancel(BatteryReadings.ALERT_ID);
+                .putInt("threshold", threshold).apply();
+        NotificationManager nm = context.getSystemService(NotificationManager.class);
+        if (nm != null) nm.cancel(BatteryReadings.ALERT_ID);
         BatteryWidget.updateAll(context);
     }
 
     public static void setThreshold(Context context, int level) {
-        if (level >= 1 && level <= 100) prefs(context).edit().putInt("threshold", level).apply();
+        if (level >= 1 && level <= 100) {
+            prefs(context).edit().putInt("threshold", level).apply();
+            BatteryReadings.reevaluate(context);
+        }
     }
 }

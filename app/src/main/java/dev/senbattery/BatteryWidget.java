@@ -8,6 +8,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.text.format.DateFormat;
+import android.text.format.DateUtils;
 import android.widget.RemoteViews;
 
 import java.util.Date;
@@ -40,21 +41,43 @@ public final class BatteryWidget extends AppWidgetProvider {
         setLevel(context, views, R.id.widget_case_level, R.string.widget_case,
                 selected ? prefs.getInt("case", -1) : -1);
 
-        String status = context.getString(selected ? R.string.widget_unread : R.string.widget_choose);
-        long savedTime = prefs.getLong("time", 0);
-        if (selected && savedTime > 0) {
-            Date readAt = new Date(savedTime);
-            String timestamp = DateFormat.getDateFormat(context).format(readAt)
-                    + " " + DateFormat.getTimeFormat(context).format(readAt);
-            status = context.getString(R.string.widget_last_read, timestamp);
-        }
-        views.setTextViewText(R.id.widget_time, status);
+        views.setTextViewText(R.id.widget_time, formatFooter(context, prefs, selected));
 
         Intent open = new Intent(context, MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        PendingIntent tap = PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent tap = PendingIntent.getActivity(context, 0, open,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         views.setOnClickPendingIntent(R.id.widget_root, tap);
         return views;
+    }
+
+    private static String formatFooter(Context context, SharedPreferences prefs, boolean selected) {
+        if (!selected) return context.getString(R.string.widget_choose);
+        long savedTime = prefs.getLong("time", 0);
+        boolean stale = prefs.getBoolean("stale", false);
+        String rawStatus = prefs.getString("status", "");
+        if (savedTime > 0) {
+            Date readAt = new Date(savedTime);
+            String timestamp = DateUtils.isToday(savedTime)
+                    ? DateFormat.getTimeFormat(context).format(readAt)
+                    : DateFormat.getDateFormat(context).format(readAt)
+                            + " " + DateFormat.getTimeFormat(context).format(readAt);
+            if (stale && !rawStatus.isEmpty()) {
+                return timestamp + " · " + compactStatus(rawStatus);
+            }
+            return context.getString(R.string.widget_last_read, timestamp);
+        }
+        return rawStatus.isEmpty() ? context.getString(R.string.widget_unread) : compactStatus(rawStatus);
+    }
+
+    private static String compactStatus(String status) {
+        if (status.contains("Bluetooth đang tắt")) return "Bluetooth tắt";
+        if (status.contains("ngắt kết nối")) return "Chưa kết nối";
+        if (status.contains("hủy ghép đôi")) return "Hủy ghép đôi";
+        if (status.contains("ghép đôi")) return "Chưa ghép đôi";
+        if (status.contains("chưa phản hồi")) return "Chưa phản hồi";
+        if (status.contains("Không kết nối được")) return "Chưa kết nối";
+        return status.endsWith(".") ? status.substring(0, status.length() - 1) : status;
     }
 
     private static void setLevel(Context context, RemoteViews views, int viewId, int labelId, int value) {

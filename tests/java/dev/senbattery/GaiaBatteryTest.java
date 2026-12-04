@@ -17,8 +17,8 @@ public final class GaiaBatteryTest {
         return bytes;
     }
 
-    private static int[] read(String response) throws IOException {
-        InputStream source = new ByteArrayInputStream(hex(response)) {
+    private static int[] readBytes(byte[] response) throws IOException {
+        InputStream source = new ByteArrayInputStream(response) {
             @Override public synchronized int read(byte[] buffer, int off, int len) {
                 return super.read(buffer, off, Math.min(1, len)); // fragmented RFCOMM
             }
@@ -31,6 +31,10 @@ public final class GaiaBatteryTest {
         return values;
     }
 
+    private static int[] read(String response) throws IOException {
+        return readBytes(hex(response));
+    }
+
     private static void levels(String response, int... expected) throws IOException {
         int[] actual = read(response);
         if (!Arrays.equals(expected, actual)) {
@@ -40,13 +44,17 @@ public final class GaiaBatteryTest {
     }
 
     private static void invalid(String response) throws IOException {
+        invalidBytes(hex(response), response);
+    }
+
+    private static void invalidBytes(byte[] response, String label) throws IOException {
         try {
-            read(response);
+            readBytes(response);
         } catch (IOException expected) {
             passed++;
             return;
         }
-        throw new AssertionError("Accepted invalid response: " + response);
+        throw new AssertionError("Accepted invalid response: " + label);
     }
 
     public static void main(String[] args) throws Exception {
@@ -57,9 +65,13 @@ public final class GaiaBatteryTest {
         levels("ff 03 00 03 04 95 07 03 00 00 00", -1, -1, 0);
         levels("ff 03 00 03 04 95 07 03 65 fe 7f", -1, -1, -1);
         levels("ff 04 02 00 03 04 95 07 03 01 01 01", 1, 1, 1);
+        levels("ff 01 00 03 04 95 07 03 1e 28 32", 30, 40, 50);
         levels("ff 03 01 03 04 95 07 03 50 50 3c 57", 80, 80, 60);
         levels("ff 03 00 03 00 1d 07 03 0a 0b 0c ff 03 00 01 04 95 07 02 01 "
                 + "ff 03 00 03 04 95 07 03 50 4f 3c", 80, 79, 60);
+        // Resynchronize after stray bytes, bogus 0xFF markers, and corrupted checksum frames.
+        levels("00 12 ff 07 34 ff ff 03 00 03 04 95 07 03 50 4f 3c", 80, 79, 60);
+        levels("ff 03 01 03 04 95 07 03 50 50 3c 00 ff 03 00 03 04 95 07 03 50 4f 3c", 80, 79, 60);
         invalid("ff 03 00 03 04 95 07 03 50 50"); // disconnected mid-frame
         invalid("ff 03 00 01 04 95 07 03 64"); // aggregate only
         invalid("ff 03 00 00 04 95 07 03");
@@ -69,6 +81,9 @@ public final class GaiaBatteryTest {
         invalid("ff 03 02 00 03 04 95 07 03 01 01 01"); // long length invalid on v3
         invalid("ff 03 08 03 04 95 07 03 01 01 01"); // reserved flags
         invalid("ff 03 00 04 04 95 07 03 01 01 01 01"); // unexpected fields
+        byte[] flood = new byte[5000];
+        Arrays.fill(flood, (byte) 0x42);
+        invalidBytes(flood, "garbage flood");
         System.out.println("Passed " + passed + " GAIA battery protocol cases.");
     }
 }
