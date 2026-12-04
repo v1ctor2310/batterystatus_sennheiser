@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_name">Sen battery</string>
+    <string name="widget_description">Pin từng tai nghe và hộp sạc Momentum TW3</string>
+    <string name="widget_left">Trái</string>
+    <string name="widget_right">Phải</string>
+    <string name="widget_case">Hộp</string>
+    <string name="widget_unknown">—</string>
+    <string name="widget_unread">Chưa có dữ liệu</string>
+    <string name="widget_choose">Chạm để chọn tai nghe</string>
+    <string name="widget_last_read">Lần đọc: %1$s</string>
+    <string name="widget_battery_a11y">%1$s: %2$s</string>
+</resources>
